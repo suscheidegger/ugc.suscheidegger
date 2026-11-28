@@ -711,6 +711,9 @@ section{padding:clamp(72px,10vw,130px) 0;position:relative}
   </div>
 </div>
 
+<!-- Supabase: o banco do painel. Se não carregar, o site segue com as listas fixas. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/banco.js"></script>
 <script>
 /* =====================================================================
    SEUS DADOS: edite aqui sem mexer no HTML
@@ -758,7 +761,7 @@ const marcas = [
    link: endereço do vídeo (abre em nova aba)
    capa: caminho da imagem vertical 9:16 (exemplo: "capa-1.jpg"). Deixe "" para usar o degradê.
    titulo e contexto: placeholders para você trocar. */
-const destaques = [
+let destaques = [
   { link: "https://youtube.com/shorts/CW-AYMA9fko", capa: "fotos/vichy-destaque.jpg", plataforma: "TikTok",
     numero: "+5M", rotulo: "views no TikTok", titulo: "Queda capilar após uso de canetas emagrecedoras", contexto: "Vichy", cor: "g1", selo: "🔥 +5M visualizações" },
   { link: "https://youtube.com/shorts/_-OLafF-2CY", capa: "fotos/loja-fisica-destaque.jpg", plataforma: "Instagram",
@@ -780,7 +783,7 @@ const nichos = [
 
 /* Trabalhos da galeria. Só aparecem os botões de nicho que tiverem pelo menos um trabalho.
    capa: imagem 4:5 na pasta "fotos". link: vídeo no YouTube, TikTok ou Instagram (toca dentro do portfólio). */
-const trabalhos = [
+let trabalhos = [
   { nicho: "beleza",  titulo: "Queda capilar após uso de canetas emagrecedoras", marca: "Vichy", detalhe: "Storytelling: emagrecimento com canetas e queda capilar", formato: "vídeo UGC 9:16", capa: "fotos/vichy-queda-1.jpg", link: "https://youtube.com/shorts/CW-AYMA9fko", cor: "g1", selo: "🔥 +5M visualizações" },
   { nicho: "fitness", titulo: "App de Treino",    marca: "Befit",  formato: "vídeo UGC 9:16", capa: "fotos/befit-app-treino.jpg", link: "https://youtube.com/shorts/i7gsoW5zoXQ", cor: "g2" },
   { nicho: "tech",    titulo: "App de Cashback",  marca: "Méliuz", formato: "vídeo UGC 9:16", capa: "fotos/meliuz-cashback.jpg",  link: "https://youtube.com/shorts/YhtDiq2FYSk", cor: "g4" },
@@ -905,7 +908,8 @@ preencherTrilho($("#trilhoMarcas"), marcas.map((m) => m.logo
   : `<span class="selo-marca so-nome" style="${m.fundo ? "background:" + esc(m.fundo) : ""}">${esc(m.nome)}</span>`));
 preencherTrilho($("#trilhoServicos"), servicos.map((s) => esc(s.titulo)));
 
-/* destaques */
+/* destaques (a função é chamada de novo quando os vídeos chegam do banco) */
+function renderDestaques() {
 $("#gradeDestaques").innerHTML = destaques.map((d, i) => `
   <a class="video-card revelar" href="${esc(d.link)}" target="_blank" rel="noopener" data-video="${i}" aria-label="Assistir: ${esc(d.titulo)}, ${esc(d.numero)} ${esc(d.rotulo)}">
     <div style="position:relative">
@@ -920,6 +924,8 @@ $("#gradeDestaques").innerHTML = destaques.map((d, i) => `
       <p>${esc(d.contexto)}</p>
     </div>
   </a>`).join("");
+}
+renderDestaques();
 
 /* vídeos tocando dentro do portfólio: transforma o link do TikTok ou do Instagram no player oficial */
 function enderecoPlayer(link) {
@@ -972,7 +978,8 @@ $("#fecharVideo").addEventListener("click", fecharVideo);
 modalVideo.addEventListener("click", (e) => { if (e.target === modalVideo) fecharVideo(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && videoAberto) fecharVideo(); });
 
-/* filtros e galeria */
+/* filtros e galeria (a função é chamada de novo quando os vídeos chegam do banco) */
+function renderGaleria() {
 $("#filtros").innerHTML = nichos.filter((n) => n.chave === "todos" || trabalhos.some((t) => t.nicho === n.chave)).map((n, i) =>
   `<button class="filtro" type="button" data-nicho="${esc(n.chave)}" aria-pressed="${i === 0}">${esc(n.nome)}</button>`).join("");
 $("#galeria").innerHTML = trabalhos.map((t) => {
@@ -983,6 +990,8 @@ $("#galeria").innerHTML = trabalhos.map((t) => {
       <h3>${esc(t.titulo)}</h3><p>${[t.marca, t.detalhe].filter(Boolean).map(esc).join(" · ")}</p><span class="etiqueta">#${esc(nomeNicho.toLowerCase())}</span>`;
   return `<li class="trabalho" data-nicho="${esc(t.nicho)}">${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener" data-link="${esc(t.link)}" data-titulo="${esc(t.titulo)}" aria-label="Assistir: ${esc([t.titulo, t.marca || t.detalhe].filter(Boolean).join(", "))}" style="text-decoration:none;display:block">${conteudo}</a>` : conteudo}</li>`;
 }).join("");
+}
+renderGaleria();
 $("#filtros").addEventListener("click", (e) => {
   const botao = e.target.closest(".filtro");
   if (!botao) return;
@@ -1071,6 +1080,7 @@ $("#formContato").addEventListener("submit", (e) => {
   e.preventDefault();
   const nome = $("#cNome").value.trim(), email = $("#cEmail").value, msg = $("#cMsg").value.trim();
   if (!nome || !emailValido(email) || !msg) { $("#erroContato").hidden = false; return; }
+  salvarLead({ nome: nome, email: email.trim(), obs: msg });
   e.target.hidden = true;
   const ok = $("#okContato");
   ok.hidden = false;
@@ -1111,6 +1121,7 @@ document.addEventListener("keydown", (e) => {
 $("#formKit").addEventListener("submit", (e) => {
   e.preventDefault();
   if (!$("#kNome").value.trim() || !emailValido($("#kEmail").value)) { $("#erroKit").hidden = false; return; }
+  salvarLead({ nome: $("#kNome").value.trim(), email: $("#kEmail").value.trim(), obs: "Pediu o mídia kit pelo site" });
   e.target.hidden = true;
   $("#okKit").hidden = false;
   $("#okKit").focus();
@@ -1133,6 +1144,77 @@ if (leque) leque.addEventListener("click", () => leque.classList.toggle("aberto"
 
 /* ano automático no rodapé */
 $("#ano").textContent = new Date().getFullYear();
+
+/* =====================================================================
+   LIGAÇÃO COM O PAINEL (Supabase)
+   Se o banco não responder, o site continua com as listas fixas acima.
+   ===================================================================== */
+const hojeISO = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+
+/* formulário de contato e mídia kit: viram "Lead" na base de marcas */
+function salvarLead(dados) {
+  if (!window.banco) return;
+  window.banco.from("marcas").insert({
+    nome: dados.nome, email: dados.email, obs: dados.obs,
+    situacao: "lead", origem: "site", ultimo_contato: hojeISO()
+  }).then(({ error }) => { if (error) console.warn("Não consegui salvar o contato:", error.message); });
+}
+
+/* registro simples de visita: só o dia, a página e de onde a pessoa veio */
+(function registrarVisita() {
+  if (!window.banco || /bot|crawl|spider|preview/i.test(navigator.userAgent)) return;
+  try { if (sessionStorage.getItem("visitaContada")) return; sessionStorage.setItem("visitaContada", "1"); } catch (erro) {}
+  const params = new URLSearchParams(location.search);
+  let origem = params.get("utm_source") || "";
+  if (!origem) {
+    let host = "";
+    try { host = document.referrer ? new URL(document.referrer).hostname : ""; } catch (erro) {}
+    const mapa = [[/instagram/, "Instagram"], [/tiktok/, "TikTok"], [/google/, "Google"], [/youtu/, "YouTube"], [/facebook|fb\./, "Facebook"], [/whatsapp|wa\.me/, "WhatsApp"], [/linkedin|lnkd/, "LinkedIn"], [/bing/, "Bing"]];
+    const achou = mapa.find(([re]) => re.test(host));
+    origem = achou ? achou[1] : (host && host !== location.hostname ? host.replace(/^www\./, "") : "Direto");
+  }
+  window.banco.from("visitas").insert({ pagina: location.pathname, origem: origem.slice(0, 60) })
+    .then(({ error }) => { if (error) console.warn("Visita não registrada:", error.message); });
+})();
+
+/* vídeos: lê a tabela "videos" do painel e redesenha destaques e galeria */
+function lerDestaque(texto) {
+  const m = String(texto || "").match(/^\s*\+?\s*([\d.,]+)\s*([kKmM]?)\s*(.*)$/);
+  if (!m) return { numero: texto, rotulo: "", valor: 0 };
+  const base = parseFloat(m[1].replace(/\./g, "").replace(",", "."));
+  const mult = /m/i.test(m[2]) ? 1e6 : /k/i.test(m[2]) ? 1e3 : 1;
+  return { numero: "+" + m[1] + m[2].toUpperCase(), rotulo: m[3].trim(), valor: (isNaN(base) ? 0 : base) * mult };
+}
+(async function carregarVideosDoBanco() {
+  if (!window.banco) return;
+  try {
+    const { data, error } = await window.banco.from("videos").select("*").eq("visivel", true).order("ordem", { ascending: true });
+    if (error || !data || !data.length) return;
+    const lista = data.filter((v) => !v.exemplo);
+    if (!lista.length) return;
+    trabalhos = lista.map((v) => {
+      const d = v.destaque ? lerDestaque(v.destaque) : null;
+      return { nicho: v.nicho || "beleza", titulo: v.titulo, marca: v.marca || "", detalhe: v.legenda || "", formato: v.formato || "vídeo UGC 9:16",
+        capa: v.capa || "", link: v.link || "", cor: "g1", selo: d && d.valor >= 1e6 ? "🔥 " + d.numero + " visualizações" : null };
+    });
+    const comDestaque = lista.filter((v) => v.destaque).map((v) => ({ v: v, d: lerDestaque(v.destaque) }))
+      .sort((a, b) => b.d.valor - a.d.valor).slice(0, 3);
+    if (comDestaque.length) {
+      destaques = comDestaque.map(({ v, d }) => ({
+        link: v.link || "", capa: v.capa || "", cor: "g1",
+        plataforma: /tiktok/i.test(d.rotulo) ? "TikTok" : /insta|reels/i.test(d.rotulo) ? "Instagram" : /youtube/i.test(d.rotulo) ? "YouTube" : "Vídeo",
+        numero: d.numero, rotulo: d.rotulo, titulo: v.titulo, contexto: v.marca || v.legenda || "",
+        selo: d.valor >= 1e6 ? "🔥 " + d.numero + " visualizações" : null
+      }));
+      renderDestaques();
+    }
+    renderGaleria();
+    /* os cartões novos aparecem direto, sem esperar a animação de entrada */
+    document.querySelectorAll("#gradeDestaques .revelar, #galeria .revelar").forEach((el) => el.classList.add("visivel"));
+  } catch (erro) {
+    console.warn("Vídeos do banco indisponíveis, usando a lista fixa:", erro);
+  }
+})();
 </script>
 </body>
 </html>

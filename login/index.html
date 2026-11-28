@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Entrar | Painel da Su</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--linho:#f2e9dc;--papel:#fbf6ee;--terra:#b5563a;--terra-escuro:#94442b;--oliva:#6d7a4c;--tinta:#3a2a1f;--tinta-suave:#6b5646;--borda:rgba(58,42,31,.14)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;font-family:"Outfit",system-ui,sans-serif;font-size:14px;color:var(--tinta);
+  background:var(--linho);background-image:repeating-linear-gradient(0deg,rgba(58,42,31,.028) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(58,42,31,.024) 0 1px,transparent 1px 4px)}
+.cartao{width:min(360px,100%);background:var(--papel);border-radius:18px;padding:28px 26px;box-shadow:0 18px 40px rgba(58,42,31,.12)}
+h1{font-size:17px;font-weight:600;margin:0 0 4px}
+p.sub{margin:0 0 20px;color:var(--tinta-suave)}
+label{display:block;font-weight:500;margin:0 0 5px;font-size:13px}
+input{width:100%;font:inherit;color:var(--tinta);padding:10px 12px;border-radius:10px;border:1px solid var(--borda);background:#fff;margin-bottom:14px}
+input:focus{outline:none;border-color:var(--terra);box-shadow:0 0 0 3px rgba(181,86,58,.15)}
+button{width:100%;font:inherit;font-weight:500;padding:11px;border:0;border-radius:999px;background:var(--terra);color:#fff;cursor:pointer}
+button:hover{background:var(--terra-escuro)}
+button:disabled{opacity:.6;cursor:wait}
+.link{display:block;margin:14px auto 0;background:none;color:var(--terra-escuro);text-decoration:underline;padding:4px;width:auto;font-size:13px}
+.link:hover{background:none;color:var(--tinta)}
+.faixa{border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:13px}
+.faixa.erro{background:#f7dcd5;color:#7a2e1b}
+.faixa.ok{background:#e3e8d6;color:#3f4828}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--terra);outline-offset:2px}
+</style>
+</head>
+<body>
+<main class="cartao">
+  <h1>Painel da Su</h1>
+  <p class="sub" id="subtitulo">Entre para cuidar do seu portfólio e da sua rotina.</p>
+
+  <div class="faixa erro" id="erro" role="alert" hidden></div>
+  <div class="faixa ok" id="aviso" role="status" hidden></div>
+
+  <!-- entrar -->
+  <form id="formEntrar" novalidate>
+    <label for="email">E-mail</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" autocomplete="current-password" required>
+    <button type="submit" id="btnEntrar">Entrar</button>
+    <button type="button" class="link" id="btnEsqueci">Esqueci minha senha</button>
+  </form>
+
+  <!-- nova senha (aparece quando você chega pelo link do e-mail de recuperação) -->
+  <form id="formNovaSenha" novalidate hidden>
+    <label for="novaSenha">Nova senha</label>
+    <input id="novaSenha" type="password" autocomplete="new-password" minlength="6" required>
+    <button type="submit">Salvar nova senha</button>
+  </form>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="../js/banco.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const ADMIN = "../admin/";
+function mostrarErro(texto) { $("#aviso").hidden = true; $("#erro").textContent = texto; $("#erro").hidden = false; }
+function mostrarAviso(texto) { $("#erro").hidden = true; $("#aviso").textContent = texto; $("#aviso").hidden = false; }
+
+/* traduz os erros do Supabase para português */
+function traduzir(erro) {
+  const m = String((erro && erro.message) || "").toLowerCase();
+  if (m.includes("invalid login") || m.includes("invalid credentials") || m.includes("invalid email or password")) return "E-mail ou senha incorretos";
+  if (m.includes("email not confirmed")) return "Seu e-mail ainda não foi confirmado. Confira a sua caixa de entrada.";
+  if (m.includes("rate limit") || m.includes("too many")) return "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.";
+  if (m.includes("password should be") || m.includes("at least")) return "A senha precisa ter pelo menos 6 caracteres.";
+  if (m.includes("fetch") || m.includes("network")) return "Sem conexão com o servidor. Confira a sua internet.";
+  return "Não deu certo agora. Tente de novo em instantes.";
+}
+
+const vindoDaRecuperacao = /type=recovery/.test(location.hash) || /redefinir=1/.test(location.search);
+
+if (!window.banco) {
+  mostrarErro("Não consegui carregar o sistema de login. Confira a internet e recarregue a página.");
+} else {
+  /* quem chega pelo link de recuperação define a nova senha aqui */
+  window.banco.auth.onAuthStateChange((evento) => {
+    if (evento === "PASSWORD_RECOVERY") {
+      $("#formEntrar").hidden = true;
+      $("#formNovaSenha").hidden = false;
+      $("#subtitulo").textContent = "Escolha a sua nova senha.";
+    }
+  });
+  /* se já tiver sessão aberta, vai direto pro painel */
+  if (!vindoDaRecuperacao) {
+    window.banco.auth.getSession().then(({ data }) => { if (data && data.session) location.replace(ADMIN); });
+  }
+}
+
+$("#formEntrar").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!window.banco) return;
+  const email = $("#email").value.trim(), senha = $("#senha").value;
+  if (!email || !senha) { mostrarErro("Preencha o e-mail e a senha."); return; }
+  $("#btnEntrar").disabled = true;
+  const { error } = await window.banco.auth.signInWithPassword({ email: email, password: senha });
+  $("#btnEntrar").disabled = false;
+  if (error) { mostrarErro(traduzir(error)); return; }
+  location.replace(ADMIN);
+});
+
+$("#btnEsqueci").addEventListener("click", async () => {
+  if (!window.banco) return;
+  const email = $("#email").value.trim();
+  if (!email) { mostrarErro("Escreva o seu e-mail no campo acima e clique de novo em \"Esqueci minha senha\"."); $("#email").focus(); return; }
+  const volta = location.origin + location.pathname.replace(/[^/]*$/, "") + "?redefinir=1";
+  const { error } = await window.banco.auth.resetPasswordForEmail(email, { redirectTo: volta });
+  if (error) { mostrarErro(traduzir(error)); return; }
+  mostrarAviso("Se esse e-mail estiver cadastrado, chega um link para criar uma nova senha em alguns minutos.");
+});
+
+$("#formNovaSenha").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const senha = $("#novaSenha").value;
+  if (senha.length < 6) { mostrarErro("A senha precisa ter pelo menos 6 caracteres."); return; }
+  const { error } = await window.banco.auth.updateUser({ password: senha });
+  if (error) { mostrarErro(traduzir(error)); return; }
+  mostrarAviso("Senha nova salva. Abrindo o painel...");
+  setTimeout(() => location.replace(ADMIN), 900);
+});
+</script>
+</body>
+</html>

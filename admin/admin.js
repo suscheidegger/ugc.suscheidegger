@@ -1,0 +1,757 @@
+/* =====================================================================
+   PAINEL DA SU
+   Tudo aqui conversa com o Supabase pelo objeto window.banco (js/banco.js).
+   Se uma tabela faltar, a aba avisa e o resto continua funcionando.
+   ===================================================================== */
+const DONA = "su.contatougc@gmail.com";
+const db = window.banco;
+const $ = (s, el) => (el || document).querySelector(s);
+const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* textos da biblioteca têm <b> e <em>: deixa só essas marcações passarem */
+const rico = (t) => esc(t).replace(/&lt;(\/?)(b|em|strong|i)&gt;/g, "<$1$2>");
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const num = (v) => { const n = Number(v); return isFinite(n) ? n : 0; };
+
+const NICHOS = [["beleza", "Beleza"], ["fitness", "Lifestyle & Fitness"], ["tech", "Tech & Educação"], ["moda", "Moda & Acessórios"], ["food", "Food"], ["tiktokshop", "TikTok Shop & TikTok One"]];
+const nomeNicho = (c) => (NICHOS.find((n) => n[0] === c) || [c, c || "sem nicho"])[1];
+const SITUACOES = [["lead", "Lead"], ["conversando", "Conversando"], ["cliente", "Cliente"], ["parada", "Parada"]];
+const FUNIL = ["Briefing", "Roteiro", "Aprovação Roteiro", "Gravação", "Edição", "Aprovado", "Entregue"];
+const TIPOS_CAL = [["gravar", "Gravar"], ["editar", "Editar"], ["postar", "Postar"]];
+const TITULOS = { portfolio: "Portfólio", marcas: "Marcas", calendario: "Calendário", campanhas: "Campanhas", checklist: "Checklist do portfólio" };
+
+const ICONES = {
+  mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  editar: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+  apagar: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  olho: '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  olhoFechado: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  alca: '<svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/></svg>',
+  baixar: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  whats: '<svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c.3 2 2 4.2 5 5l1.2-1.3-2-1-1 .8c-.8-.4-1.5-1.1-2-2l.8-1-1-2z"/></svg>',
+  insta: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".8"/></svg>',
+  esquerda: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
+  direita: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+  estrela: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>',
+  abre: '<svg viewBox="0 0 24 24" class="seta-abre"><path d="M6 9l6 6 6-6"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>'
+};
+
+/* ---------- datas (sempre no horário do Brasil do seu computador) ---------- */
+const isoLocal = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const deISO = (s) => { const p = String(s).slice(0, 10).split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+const HOJE = isoLocal(new Date());
+const diasAte = (iso) => Math.round((deISO(iso) - deISO(HOJE)) / 86400000);
+const dataCurta = (iso) => { if (!iso) return ""; const d = deISO(iso); return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear(); };
+const plural = (n, um, varios) => n + " " + (n === 1 ? um : varios);
+
+/* ---------- avisos, toast e erros em português ---------- */
+const avisosMostrados = new Set();
+function explicarErro(tabela, erro) {
+  const m = String((erro && (erro.message || erro.details)) || erro || "");
+  const c = erro && erro.code;
+  if (c === "42P01" || c === "PGRST205" || /does not exist|could not find the table/i.test(m)) return "A tabela <b>" + esc(tabela) + "</b> não existe no banco. Rode o arquivo banco.sql no Supabase para criar.";
+  if (c === "42703" || c === "PGRST204" || /column/i.test(m)) return "Falta um campo na tabela <b>" + esc(tabela) + "</b>. Rode o banco.sql de novo no Supabase.";
+  if (c === "42501" || /permission|row-level security|not allowed/i.test(m)) return "O banco não deixou acessar a tabela <b>" + esc(tabela) + "</b>. Confira se entrou com " + esc(DONA) + " e se o banco.sql foi rodado.";
+  if (/fetch|network/i.test(m)) return "Sem conexão com o banco agora. Confira a internet e recarregue.";
+  return "Algo deu errado com a tabela <b>" + esc(tabela) + "</b>: " + esc(m);
+}
+function avisar(tabela, erro) {
+  const texto = explicarErro(tabela, erro);
+  if (avisosMostrados.has(texto)) return;
+  avisosMostrados.add(texto);
+  const div = document.createElement("div");
+  div.className = "aviso";
+  div.innerHTML = texto;
+  $("#avisos").appendChild(div);
+}
+let toastTimer;
+function toast(texto) {
+  const t = $("#toast");
+  t.textContent = texto;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+}
+
+/* ---------- conversa com o banco, sem nunca derrubar o painel ---------- */
+async function consulta(tabela, montar) {
+  try {
+    const { data, error } = await montar(db.from(tabela));
+    if (error) throw error;
+    return data || [];
+  } catch (erro) {
+    avisar(tabela, erro);
+    return null;
+  }
+}
+async function gravar(tabela, dados, id) {
+  try {
+    const q = id ? db.from(tabela).update(dados).eq("id", id) : db.from(tabela).insert(dados);
+    const { error } = await q;
+    if (error) throw error;
+    return true;
+  } catch (erro) {
+    toast("Não consegui salvar. Veja o aviso no topo.");
+    avisar(tabela, erro);
+    return false;
+  }
+}
+async function apagar(tabela, id) {
+  try {
+    const { error } = await db.from(tabela).delete().eq("id", id);
+    if (error) throw error;
+    return true;
+  } catch (erro) {
+    toast("Não consegui apagar. Veja o aviso no topo.");
+    avisar(tabela, erro);
+    return false;
+  }
+}
+
+/* ---------- janela e formulários ---------- */
+function abrirJanela(titulo, html, larga) {
+  $("#janelaTitulo").textContent = titulo;
+  $("#janelaCorpo").innerHTML = html;
+  $(".janela").classList.toggle("larga", !!larga);
+  $("#janela").hidden = false;
+  const primeiro = $("#janelaCorpo input, #janelaCorpo select, #janelaCorpo textarea, #janelaCorpo button");
+  if (primeiro) setTimeout(() => primeiro.focus(), 30);
+}
+function fecharJanela() { $("#janela").hidden = true; $("#janelaCorpo").innerHTML = ""; }
+$("#janelaFechar").addEventListener("click", fecharJanela);
+$("#janela").addEventListener("click", (e) => { if (e.target.id === "janela") fecharJanela(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#janela").hidden) fecharJanela(); });
+
+/* campos: { n: nome, r: rótulo, t: tipo, op: opções, inteiro, req, dica } */
+function formulario({ titulo, campos, valores, aoSalvar, aoApagar }) {
+  const v = valores || {};
+  const html = '<form id="formJanela" novalidate><div class="form-grade">' + campos.map((c) => {
+    const val = v[c.n] == null ? (c.padrao == null ? "" : c.padrao) : v[c.n];
+    const id = "f-" + c.n;
+    if (c.t === "check") return '<div class="inteiro"><label class="check"><input type="checkbox" id="' + id + '"' + (val === true || val === "true" ? " checked" : "") + "> " + esc(c.r) + "</label></div>";
+    let campo;
+    if (c.t === "select") campo = '<select id="' + id + '">' + c.op.map((o) => '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
+    else if (c.t === "textarea") campo = '<textarea id="' + id + '">' + esc(val) + "</textarea>";
+    else campo = '<input id="' + id + '" type="' + (c.t || "text") + '"' + (c.t === "number" ? ' step="' + (c.passo || "1") + '"' : "") + ' value="' + esc(val) + '"' + (c.dica ? ' placeholder="' + esc(c.dica) + '"' : "") + ">";
+    return '<div class="' + (c.inteiro ? "inteiro" : "") + '"><label for="' + id + '">' + esc(c.r) + (c.req ? " *" : "") + "</label>" + campo + "</div>";
+  }).join("") + '</div><p class="erro-form" id="erroForm" hidden></p><div class="form-rodape">' +
+    (aoApagar ? '<button type="button" class="btn btn-perigo" id="btnApagarForm">' + ICONES.apagar + "Apagar</button>" : "") +
+    '<span class="espaco"></span><button type="button" class="btn" id="btnCancelarForm">Cancelar</button><button type="submit" class="btn btn-principal">Salvar</button></div></form>';
+  abrirJanela(titulo, html);
+  $("#btnCancelarForm").addEventListener("click", fecharJanela);
+  if (aoApagar) $("#btnApagarForm").addEventListener("click", async () => {
+    if (!confirm("Apagar de vez? Isso não tem volta.")) return;
+    if (await aoApagar()) fecharJanela();
+  });
+  $("#formJanela").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const dados = {};
+    for (const c of campos) {
+      const el = $("#f-" + c.n);
+      let val;
+      if (c.t === "check") val = el.checked;
+      else if (c.t === "number") val = el.value === "" ? null : Number(el.value);
+      else val = el.value.trim() === "" ? null : el.value.trim();
+      if (c.req && (val === null || val === "")) {
+        const erro = $("#erroForm"); erro.textContent = "Preencha o campo \"" + c.r + "\"."; erro.hidden = false; el.focus(); return;
+      }
+      dados[c.n] = val;
+    }
+    const botao = $("#formJanela button[type=submit]");
+    botao.disabled = true;
+    const ok = await aoSalvar(dados);
+    botao.disabled = false;
+    if (ok) fecharJanela();
+  });
+}
+
+function baixarCSV(nomeArquivo, cabecalho, linhas) {
+  const celula = (v) => { const s = String(v == null ? "" : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const texto = "﻿" + [cabecalho, ...linhas].map((l) => l.map(celula).join(";")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([texto], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = nomeArquivo; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const tagExemplo = (item) => item && item.exemplo ? '<span class="etiqueta-exemplo">exemplo</span>' : "";
+
+/* =====================================================================
+   NAVEGAÇÃO
+   ===================================================================== */
+const ABAS = { portfolio: renderPortfolio, marcas: renderMarcas, calendario: renderCalendario, campanhas: renderCampanhas, checklist: renderChecklist };
+let abaAtual = "portfolio";
+async function abrirAba(nome) {
+  if (!ABAS[nome]) nome = "portfolio";
+  abaAtual = nome;
+  $$(".menu-item").forEach((b) => b.classList.toggle("ativo", b.dataset.aba === nome));
+  $$(".aba").forEach((s) => { s.hidden = s.id !== "aba-" + nome; });
+  $("#tituloAba").textContent = TITULOS[nome];
+  document.title = TITULOS[nome] + " | Painel da Su";
+  if (location.hash !== "#" + nome) history.replaceState(null, "", "#" + nome);
+  $("#menu").classList.remove("aberto");
+  const el = $("#aba-" + nome);
+  try {
+    await ABAS[nome](el);
+  } catch (erro) {
+    console.error(erro);
+    el.innerHTML = '<div class="aviso">Esta aba teve um problema para abrir: ' + esc(erro.message || erro) + ". As outras abas continuam funcionando.</div>";
+  }
+}
+function recarregar() { return abrirAba(abaAtual); }
+$$(".menu-item").forEach((b) => b.addEventListener("click", () => abrirAba(b.dataset.aba)));
+$("#btnGaveta").addEventListener("click", () => $("#menu").classList.toggle("aberto"));
+$("#menuFundo").addEventListener("click", () => $("#menu").classList.remove("aberto"));
+$("#btnSair").addEventListener("click", async () => { try { await db.auth.signOut(); } catch (erro) {} location.replace("../login/"); });
+
+/* =====================================================================
+   1. PORTFÓLIO
+   ===================================================================== */
+let videos = [];
+const srcCapa = (c) => !c ? "" : /^https?:\/\//.test(c) ? c : "../" + c.replace(/^\.?\//, "");
+
+async function renderPortfolio(el) {
+  el.innerHTML = '<p class="vazio">Carregando...</p>';
+  const desde = new Date(); desde.setDate(desde.getDate() - 13); desde.setHours(0, 0, 0, 0);
+  const [lista, visitas] = await Promise.all([
+    consulta("videos", (q) => q.select("*").order("ordem", { ascending: true })),
+    consulta("visitas", (q) => q.select("data, origem, pagina").gte("data", desde.toISOString()).limit(20000))
+  ]);
+  videos = lista || [];
+  const vis = visitas || [];
+
+  /* visitas por dia, últimos 14 dias */
+  const dias = [];
+  for (let i = 13; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); dias.push({ iso: isoLocal(d), rotulo: String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0"), n: 0 }); }
+  vis.forEach((v) => { const dia = dias.find((d) => d.iso === isoLocal(new Date(v.data))); if (dia) dia.n++; });
+  const total14 = vis.length, hojeN = dias[dias.length - 1].n;
+  const noAr = videos.filter((v) => v.visivel && !v.exemplo);
+  const contar = (arr, campo) => arr.reduce((acc, x) => { const k = x[campo] || "Direto"; acc[k] = (acc[k] || 0) + 1; return acc; }, {});
+  const topo = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]);
+  const nichoTop = topo(contar(noAr, "nicho"))[0];
+  const origens = topo(contar(vis, "origem"));
+  const maxDia = Math.max(1, ...dias.map((d) => d.n));
+  const maxOrigem = origens.length ? origens[0][1] : 1;
+
+  el.innerHTML =
+    '<div class="faixa-numeros">' +
+      "<div><small>Visitas em 14 dias</small><strong>" + total14 + "</strong></div>" +
+      "<div><small>Visitas hoje</small><strong>" + hojeN + "</strong></div>" +
+      "<div><small>Vídeos no ar</small><strong>" + noAr.length + "</strong></div>" +
+      "<div><small>Nicho mais forte</small><strong>" + (nichoTop ? esc(nomeNicho(nichoTop[0])) : "ainda nada") + "</strong>" + (nichoTop ? "<span>" + plural(nichoTop[1], "vídeo", "vídeos") + "</span>" : "") + "</div>" +
+      "<div><small>De onde mais vêm</small><strong>" + (origens.length ? esc(origens[0][0]) : "ainda nada") + "</strong>" + (origens.length ? "<span>" + plural(origens[0][1], "visita", "visitas") + "</span>" : "") + "</div>" +
+    "</div>" +
+    '<div class="duas-colunas">' +
+      '<div class="cartao"><h2>Visitas nos últimos 14 dias</h2>' +
+        (total14 === 0
+          ? '<p class="vazio">Quando as pessoas começarem a visitar o seu portfólio, aqui aparece uma barrinha por dia com o número de visitas dos últimos 14 dias.</p>'
+          : '<div class="grafico">' + dias.map((d) => '<div class="coluna" title="' + d.rotulo + ": " + plural(d.n, "visita", "visitas") + '"><b>' + (d.n || "") + '</b><div class="barra" style="height:' + Math.round((d.n / maxDia) * 100) + '%"></div><small>' + d.rotulo.slice(0, 2) + "</small></div>").join("") + "</div>") +
+      "</div>" +
+      '<div class="cartao"><h2>Por onde chegaram</h2>' +
+        (origens.length === 0
+          ? '<p class="vazio">Aqui vai aparecer de onde vêm as visitas: Instagram, TikTok, Google, link direto...</p>'
+          : '<ul class="lista-origens">' + origens.slice(0, 8).map(([nome, n]) => "<li><span>" + esc(nome) + "</span><b>" + n + '</b><span class="trilho"><i style="width:' + Math.round((n / maxOrigem) * 100) + '%"></i></span></li>').join("") + "</ul>") +
+      "</div>" +
+    "</div>" +
+    '<div class="barra-acoes"><h2 style="font-size:14px;margin:0">Meus vídeos</h2><span class="espaco"></span><button class="btn btn-principal" id="btnNovoVideo">' + ICONES.mais + "Adicionar vídeo</button></div>" +
+    '<div class="tabela-caixa"><table><thead><tr><th style="width:34px"></th><th style="width:50px">Capa</th><th>Título</th><th>Marca</th><th>Nicho</th><th>Destaque</th><th style="width:120px"></th></tr></thead><tbody id="tbVideos">' +
+      (videos.length === 0 ? '<tr><td colspan="7" class="vazio">Nenhum vídeo ainda. Clique em "Adicionar vídeo".</td></tr>' :
+      videos.map((v) => '<tr data-id="' + v.id + '" class="' + (v.visivel ? "" : "escondido") + '">' +
+        '<td><span class="alca" title="Arraste para mudar a ordem">' + ICONES.alca + "</span></td>" +
+        "<td>" + (v.capa ? '<img class="mini-capa" src="' + esc(srcCapa(v.capa)) + '" alt="" loading="lazy">' : '<span class="mini-capa"></span>') + "</td>" +
+        '<td><div class="texto-curto" title="' + esc(v.titulo) + '">' + esc(v.titulo) + tagExemplo(v) + "</div>" + (v.legenda ? '<small style="color:var(--tinta-suave)">' + esc(v.legenda) + "</small>" : "") + "</td>" +
+        "<td>" + esc(v.marca) + "</td><td>" + esc(nomeNicho(v.nicho)) + "</td><td>" + esc(v.destaque) + "</td>" +
+        '<td><div class="acoes-linha">' +
+          '<button class="btn-icone" data-acao="olho" title="' + (v.visivel ? "Esconder do site" : "Mostrar no site") + '">' + (v.visivel ? ICONES.olho : ICONES.olhoFechado) + "</button>" +
+          '<button class="btn-icone" data-acao="editar" title="Editar">' + ICONES.editar + "</button>" +
+          '<button class="btn-icone" data-acao="apagar" title="Apagar">' + ICONES.apagar + "</button>" +
+        "</div></td></tr>").join("")) +
+    "</tbody></table></div>";
+
+  $("#btnNovoVideo").addEventListener("click", () => formVideo(null));
+  const tb = $("#tbVideos");
+  tb.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-acao]"); if (!b) return;
+    const v = videos.find((x) => String(x.id) === b.closest("tr").dataset.id); if (!v) return;
+    if (b.dataset.acao === "editar") formVideo(v);
+    if (b.dataset.acao === "apagar" && confirm("Apagar o vídeo \"" + v.titulo + "\"? Isso não tem volta.")) { if (await apagar("videos", v.id)) { toast("Vídeo apagado"); recarregar(); } }
+    if (b.dataset.acao === "olho") { if (await gravar("videos", { visivel: !v.visivel }, v.id)) { toast(v.visivel ? "Vídeo escondido do site" : "Vídeo de volta no site"); recarregar(); } }
+  });
+  ativarArrastar(tb);
+}
+
+/* arrastar pela alcinha (funciona com mouse e no celular) */
+function ativarArrastar(tb) {
+  tb.addEventListener("pointerdown", (e) => {
+    const alca = e.target.closest(".alca"); if (!alca) return;
+    const linha = alca.closest("tr");
+    e.preventDefault();
+    alca.setPointerCapture(e.pointerId);
+    linha.classList.add("arrastando");
+    const mover = (ev) => {
+      const embaixo = document.elementFromPoint(ev.clientX, ev.clientY);
+      const alvo = embaixo ? embaixo.closest("tr") : null;
+      if (!alvo || alvo === linha || alvo.parentNode !== tb) return;
+      const r = alvo.getBoundingClientRect();
+      tb.insertBefore(linha, ev.clientY > r.top + r.height / 2 ? alvo.nextSibling : alvo);
+    };
+    const soltar = async () => {
+      alca.removeEventListener("pointermove", mover); alca.removeEventListener("pointerup", soltar); alca.removeEventListener("pointercancel", soltar);
+      linha.classList.remove("arrastando");
+      const ids = $$("tr[data-id]", tb).map((tr) => tr.dataset.id);
+      const mudancas = ids.map((id, i) => ({ id: id, ordem: (i + 1) * 10 })).filter((m) => { const v = videos.find((x) => String(x.id) === m.id); return v && v.ordem !== m.ordem; });
+      if (!mudancas.length) return;
+      const resultados = await Promise.all(mudancas.map((m) => gravar("videos", { ordem: m.ordem }, m.id)));
+      mudancas.forEach((m) => { const v = videos.find((x) => String(x.id) === m.id); if (v) v.ordem = m.ordem; });
+      toast(resultados.every(Boolean) ? "Ordem salva. O site já mostra assim." : "Parte da ordem não foi salva.");
+    };
+    alca.addEventListener("pointermove", mover); alca.addEventListener("pointerup", soltar); alca.addEventListener("pointercancel", soltar);
+  });
+}
+
+function formVideo(v) {
+  const maior = videos.reduce((m, x) => Math.max(m, num(x.ordem)), 0);
+  formulario({
+    titulo: v ? "Editar vídeo" : "Novo vídeo",
+    valores: v || { visivel: true, ordem: maior + 10, formato: "vídeo UGC 9:16", nicho: "beleza" },
+    campos: [
+      { n: "titulo", r: "Título", req: true, inteiro: true },
+      { n: "link", r: "Link do vídeo", t: "url", inteiro: true, dica: "https://youtube.com/shorts/..." },
+      { n: "nicho", r: "Nicho", t: "select", op: NICHOS },
+      { n: "marca", r: "Marca" },
+      { n: "formato", r: "Formato", dica: "vídeo UGC 9:16" },
+      { n: "destaque", r: "Destaque", dica: "+2,4M views no TikTok" },
+      { n: "legenda", r: "Legenda (aparece embaixo do título)", inteiro: true },
+      { n: "capa", r: "Capa", inteiro: true, dica: "fotos/minha-capa.jpg ou link de uma imagem" },
+      { n: "ordem", r: "Ordem (menor aparece antes)", t: "number" },
+      { n: "visivel", r: "Mostrar no site", t: "check" }
+    ],
+    aoSalvar: async (d) => { const ok = await gravar("videos", d, v && v.id); if (ok) { toast(v ? "Vídeo atualizado" : "Vídeo adicionado. Já está no site."); recarregar(); } return ok; },
+    aoApagar: v ? async () => { const ok = await apagar("videos", v.id); if (ok) { toast("Vídeo apagado"); recarregar(); } return ok; } : null
+  });
+}
+
+/* =====================================================================
+   2. MARCAS
+   ===================================================================== */
+let marcas = [];
+const filtroMarcas = { texto: "", situacao: "" };
+const linkInsta = (i) => { if (!i) return ""; const s = String(i).trim(); return /^https?:\/\//.test(s) ? s : "https://instagram.com/" + s.replace(/^@/, ""); };
+const linkWhats = (t) => { let d = String(t || "").replace(/\D/g, ""); if (!d) return ""; if (d.length <= 11) d = "55" + d; return "https://wa.me/" + d; };
+const pilulaSituacao = (s) => '<span class="pilula p-' + esc(s || "lead") + '">' + esc((SITUACOES.find((x) => x[0] === s) || [s, s || "Lead"])[1]) + "</span>";
+
+async function renderMarcas(el) {
+  el.innerHTML = '<p class="vazio">Carregando...</p>';
+  marcas = (await consulta("marcas", (q) => q.select("*").order("criado_em", { ascending: false }))) || [];
+  el.innerHTML =
+    '<div class="barra-acoes">' +
+      '<input class="campo-busca" id="buscaMarcas" type="search" placeholder="Buscar por nome, @ ou e-mail" value="' + esc(filtroMarcas.texto) + '">' +
+      '<select class="filtro" id="filtroSituacao"><option value="">Todas as situações</option>' + SITUACOES.map((s) => '<option value="' + s[0] + '"' + (filtroMarcas.situacao === s[0] ? " selected" : "") + ">" + s[1] + "</option>").join("") + "</select>" +
+      '<span class="espaco"></span>' +
+      '<button class="btn" id="btnCsvMarcas">' + ICONES.baixar + "Baixar CSV</button>" +
+      '<button class="btn btn-principal" id="btnNovaMarca">' + ICONES.mais + "Adicionar marca</button>" +
+    "</div>" +
+    '<div class="tabela-caixa"><table><thead><tr><th>Marca</th><th>Instagram</th><th>E-mail</th><th>Telefone</th><th>Situação</th><th>Observação</th><th>Último contato</th></tr></thead><tbody id="tbMarcas"></tbody></table></div>';
+  const desenhar = () => {
+    const t = filtroMarcas.texto.toLowerCase();
+    const lista = marcas.filter((m) => (!filtroMarcas.situacao || m.situacao === filtroMarcas.situacao) &&
+      (!t || [m.nome, m.instagram, m.email].some((x) => String(x || "").toLowerCase().includes(t))));
+    $("#tbMarcas").innerHTML = lista.length === 0
+      ? '<tr><td colspan="7" class="vazio">' + (marcas.length ? "Nenhuma marca com esse filtro." : "Sua base ainda está vazia. Quem mandar o formulário do site aparece aqui como Lead.") + "</td></tr>"
+      : lista.map((m) => '<tr class="clicavel" data-id="' + m.id + '">' +
+          "<td><b style=\"font-weight:500\">" + esc(m.nome) + "</b>" + tagExemplo(m) + "</td>" +
+          "<td>" + (m.instagram ? '<a href="' + esc(linkInsta(m.instagram)) + '" target="_blank" rel="noopener" data-fora>' + esc(m.instagram) + "</a>" : "") + "</td>" +
+          "<td>" + (m.email ? '<a href="mailto:' + esc(m.email) + '" data-fora>' + esc(m.email) + "</a>" : "") + "</td>" +
+          "<td>" + (m.telefone ? '<span style="display:inline-flex;align-items:center;gap:4px">' + esc(m.telefone) + ' <a class="btn-icone" href="' + esc(linkWhats(m.telefone)) + '" target="_blank" rel="noopener" title="Abrir no WhatsApp" data-fora>' + ICONES.whats + "</a></span>" : "") + "</td>" +
+          "<td>" + pilulaSituacao(m.situacao) + '</td><td><div class="texto-curto" title="' + esc(m.obs) + '">' + esc(m.obs) + "</div></td><td>" + dataCurta(m.ultimo_contato) + "</td></tr>").join("");
+  };
+  desenhar();
+  $("#buscaMarcas").addEventListener("input", (e) => { filtroMarcas.texto = e.target.value; desenhar(); });
+  $("#filtroSituacao").addEventListener("change", (e) => { filtroMarcas.situacao = e.target.value; desenhar(); });
+  $("#btnNovaMarca").addEventListener("click", () => formMarca(null));
+  $("#tbMarcas").addEventListener("click", (e) => {
+    if (e.target.closest("[data-fora]")) return;
+    const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+    formMarca(marcas.find((m) => String(m.id) === tr.dataset.id));
+  });
+  $("#btnCsvMarcas").addEventListener("click", () => baixarCSV("marcas-" + HOJE + ".csv",
+    ["Marca", "Instagram", "E-mail", "Telefone", "Situação", "Observação", "Último contato"],
+    marcas.map((m) => [m.nome, m.instagram, m.email, m.telefone, (SITUACOES.find((s) => s[0] === m.situacao) || ["", m.situacao])[1], m.obs, dataCurta(m.ultimo_contato)])));
+}
+
+function formMarca(m) {
+  formulario({
+    titulo: m ? "Editar marca" : "Nova marca",
+    valores: m || { situacao: "lead", ultimo_contato: HOJE },
+    campos: [
+      { n: "nome", r: "Marca", req: true, inteiro: true },
+      { n: "instagram", r: "Instagram", dica: "@marca" },
+      { n: "email", r: "E-mail", t: "email" },
+      { n: "telefone", r: "Telefone", t: "tel", dica: "27999999999" },
+      { n: "situacao", r: "Situação", t: "select", op: SITUACOES },
+      { n: "ultimo_contato", r: "Último contato", t: "date" },
+      { n: "obs", r: "Observação", t: "textarea", inteiro: true }
+    ],
+    aoSalvar: async (d) => { const ok = await gravar("marcas", d, m && m.id); if (ok) { toast(m ? "Marca atualizada" : "Marca adicionada"); recarregar(); } return ok; },
+    aoApagar: m ? async () => { const ok = await apagar("marcas", m.id); if (ok) { toast("Marca apagada"); recarregar(); } return ok; } : null
+  });
+}
+
+/* =====================================================================
+   3. CALENDÁRIO
+   ===================================================================== */
+let eventos = [], campanhasCal = [];
+const estadoCal = { mes: (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })(), tipo: "todos" };
+
+function itensDoDia(iso) {
+  const itens = [];
+  if (estadoCal.tipo !== "prazos") eventos.filter((e) => e.data === iso && (estadoCal.tipo === "todos" || e.tipo === estadoCal.tipo))
+    .forEach((e) => itens.push({ tipo: e.tipo, texto: e.titulo, feito: e.status === "feito", ev: e }));
+  if (estadoCal.tipo === "todos" || estadoCal.tipo === "prazos") campanhasCal.filter((c) => c.prazo === iso)
+    .forEach((c) => itens.push({ tipo: "prazo", texto: "Prazo: " + c.campanha, feito: c.status === "Entregue", camp: c }));
+  return itens;
+}
+const botaoItem = (it, i) => '<button class="cal-item p-' + esc(it.tipo) + (it.feito ? " feito" : "") + '" data-item="' + i + '" title="' + esc(it.texto) + '">' + esc(it.texto) + "</button>";
+
+async function renderCalendario(el) {
+  el.innerHTML = '<p class="vazio">Carregando...</p>';
+  const [ev, camps] = await Promise.all([
+    consulta("calendario", (q) => q.select("*").order("data", { ascending: true })),
+    consulta("campanhas", (q) => q.select("id, campanha, cliente, tipo, status, qtd, valor, prazo, pagamento, ativa, favorita, exemplo").not("prazo", "is", null))
+  ]);
+  eventos = (ev || []).map((e) => ({ ...e, data: String(e.data).slice(0, 10) }));
+  campanhasCal = (camps || []).map((c) => ({ ...c, prazo: String(c.prazo).slice(0, 10) }));
+  desenharCalendario(el);
+}
+
+function desenharCalendario(el) {
+  const mes = estadoCal.mes;
+  const nomeMesBruto = mes.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const nomeMes = nomeMesBruto.charAt(0).toUpperCase() + nomeMesBruto.slice(1);
+  const deslocamento = (mes.getDay() + 6) % 7; /* segunda = 0 */
+  const diasNoMes = new Date(mes.getFullYear(), mes.getMonth() + 1, 0).getDate();
+  const semanas = Math.ceil((deslocamento + diasNoMes) / 7);
+  const inicio = new Date(mes.getFullYear(), mes.getMonth(), 1 - deslocamento);
+  const mapaItens = {};
+  let celulas = "";
+  for (let i = 0; i < semanas * 7; i++) {
+    const d = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i);
+    const iso = isoLocal(d);
+    const itens = itensDoDia(iso);
+    mapaItens[iso] = itens;
+    celulas += '<div class="cal-dia' + (d.getMonth() !== mes.getMonth() ? " fora" : "") + (iso === HOJE ? " hoje" : "") + '" data-dia="' + iso + '">' +
+      '<span class="cal-num">' + d.getDate() + "</span>" +
+      '<button class="cal-mais-btn" data-novo="' + iso + '" title="Adicionar neste dia">' + ICONES.mais + "</button>" +
+      itens.slice(0, 3).map(botaoItem).join("") +
+      (itens.length > 3 ? '<button class="cal-ver-mais" data-ver="' + iso + '">+' + (itens.length - 3) + " mais</button>" : "") +
+      "</div>";
+  }
+  const atrasados = eventos.filter((e) => e.status !== "feito" && e.data < HOJE).sort((a, b) => a.data.localeCompare(b.data));
+
+  el.innerHTML =
+    '<div class="cal-topo">' +
+      '<button class="btn-icone" id="calAntes" title="Mês anterior">' + ICONES.esquerda + "</button>" +
+      "<h2>" + esc(nomeMes) + "</h2>" +
+      '<button class="btn-icone" id="calDepois" title="Próximo mês">' + ICONES.direita + "</button>" +
+      '<button class="btn" id="calHoje">Este mês</button>' +
+      '<span class="espaco" style="flex:1"></span>' +
+      '<div class="segmentos" id="calTipos">' + [["todos", "Tudo"], ...TIPOS_CAL, ["prazos", "Prazos"]].map((t) => '<button data-tipo="' + t[0] + '" class="' + (estadoCal.tipo === t[0] ? "ativo" : "") + '">' + t[1] + "</button>").join("") + "</div>" +
+      '<button class="btn btn-principal" id="calNovo">' + ICONES.mais + "Adicionar</button>" +
+    "</div>" +
+    '<div class="cal-grade">' + ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"].map((s) => '<div class="cal-semana">' + s + "</div>").join("") + celulas + "</div>" +
+    '<div class="cartao" style="margin-top:16px"><h2>Ficou pra trás</h2>' +
+      (atrasados.length === 0 ? '<p class="vazio">Nada atrasado. Tudo em dia!</p>' :
+        '<ul class="atrasados">' + atrasados.map((e) => '<li><input type="checkbox" data-feito="' + e.id + '" title="Marcar como feito"><span class="pilula p-' + esc(e.tipo) + '">' + esc((TIPOS_CAL.find((t) => t[0] === e.tipo) || ["", e.tipo])[1]) + '</span><a href="#" data-editar="' + e.id + '">' + esc(e.titulo) + "</a>" + (e.marca ? '<small style="color:var(--tinta-suave)">' + esc(e.marca) + "</small>" : "") + '<span class="dias">há ' + plural(-diasAte(e.data), "dia", "dias") + "</span></li>").join("") + "</ul>") +
+    "</div>";
+
+  $("#calAntes").addEventListener("click", () => { estadoCal.mes = new Date(mes.getFullYear(), mes.getMonth() - 1, 1); desenharCalendario(el); });
+  $("#calDepois").addEventListener("click", () => { estadoCal.mes = new Date(mes.getFullYear(), mes.getMonth() + 1, 1); desenharCalendario(el); });
+  $("#calHoje").addEventListener("click", () => { const d = new Date(); estadoCal.mes = new Date(d.getFullYear(), d.getMonth(), 1); desenharCalendario(el); });
+  $("#calTipos").addEventListener("click", (e) => { const b = e.target.closest("[data-tipo]"); if (!b) return; estadoCal.tipo = b.dataset.tipo; desenharCalendario(el); });
+  $("#calNovo").addEventListener("click", () => formEvento(null, HOJE));
+  $(".cal-grade", el).addEventListener("click", (e) => {
+    const novo = e.target.closest("[data-novo]"); if (novo) { formEvento(null, novo.dataset.novo); return; }
+    const ver = e.target.closest("[data-ver]"); if (ver) { abrirDia(ver.dataset.ver, mapaItens[ver.dataset.ver]); return; }
+    const item = e.target.closest("[data-item]");
+    const dia = e.target.closest("[data-dia]"); if (!dia) return;
+    if (item) { abrirItem(mapaItens[dia.dataset.dia][Number(item.dataset.item)]); return; }
+    formEvento(null, dia.dataset.dia);
+  });
+  const lista = $(".atrasados", el);
+  if (lista) lista.addEventListener("click", async (e) => {
+    const marcar = e.target.closest("[data-feito]");
+    if (marcar) { if (await gravar("calendario", { status: "feito" }, marcar.dataset.feito)) { toast("Marcado como feito"); recarregar(); } return; }
+    const ed = e.target.closest("[data-editar]");
+    if (ed) { e.preventDefault(); formEvento(eventos.find((x) => String(x.id) === ed.dataset.editar)); }
+  });
+}
+
+function abrirItem(it) { if (!it) return; if (it.camp) formCampanha(it.camp); else formEvento(it.ev); }
+
+function abrirDia(iso, itens) {
+  abrirJanela(dataCurta(iso),
+    '<ul class="dia-lista">' + (itens || []).map((it, i) => '<li><span class="pilula p-' + esc(it.tipo) + '">' + esc(it.tipo === "prazo" ? "Prazo" : (TIPOS_CAL.find((t) => t[0] === it.tipo) || ["", it.tipo])[1]) + '</span><a href="#" data-i="' + i + '"' + (it.feito ? ' style="text-decoration:line-through"' : "") + ">" + esc(it.texto) + "</a></li>").join("") + "</ul>" +
+    '<button class="btn btn-principal" id="btnAddDia">' + ICONES.mais + "Adicionar neste dia</button>");
+  $(".dia-lista").addEventListener("click", (e) => { const a = e.target.closest("[data-i]"); if (!a) return; e.preventDefault(); abrirItem(itens[Number(a.dataset.i)]); });
+  $("#btnAddDia").addEventListener("click", () => formEvento(null, iso));
+}
+
+function formEvento(ev, dataInicial) {
+  formulario({
+    titulo: ev ? "Editar item do calendário" : "Novo item no calendário",
+    valores: ev || { data: dataInicial || HOJE, tipo: estadoCal.tipo && TIPOS_CAL.some((t) => t[0] === estadoCal.tipo) ? estadoCal.tipo : "gravar", status: "a fazer" },
+    campos: [
+      { n: "titulo", r: "O que é", req: true, inteiro: true },
+      { n: "marca", r: "Marca" },
+      { n: "tipo", r: "Tipo", t: "select", op: TIPOS_CAL },
+      { n: "data", r: "Dia", t: "date", req: true },
+      { n: "status", r: "Status", t: "select", op: [["a fazer", "A fazer"], ["feito", "Feito"]] }
+    ],
+    aoSalvar: async (d) => { const ok = await gravar("calendario", d, ev && ev.id); if (ok) { toast(ev ? "Item atualizado" : "Item adicionado"); recarregar(); } return ok; },
+    aoApagar: ev ? async () => { const ok = await apagar("calendario", ev.id); if (ok) { toast("Item apagado"); recarregar(); } return ok; } : null
+  });
+}
+
+/* =====================================================================
+   4. CAMPANHAS
+   ===================================================================== */
+let campanhas = [];
+const estadoCamp = { filtro: "todas", busca: "", col: "prazo", dir: 1 };
+const COLUNAS_CAMP = [["favorita", ""], ["campanha", "Campanha"], ["cliente", "Cliente"], ["tipo", "Tipo"], ["status", "Status"], ["qtd", "Qtd"], ["valor", "Valor"], ["prazo", "Prazo"], ["pagamento", "Pagamento"]];
+
+function comparar(a, b, col) {
+  if (col === "status") return FUNIL.indexOf(a.status) - FUNIL.indexOf(b.status);
+  if (col === "qtd" || col === "valor") return num(a[col]) - num(b[col]);
+  if (col === "favorita") return (a.favorita ? 1 : 0) - (b.favorita ? 1 : 0);
+  if (col === "prazo") { if (!a.prazo && !b.prazo) return 0; if (!a.prazo) return 1; if (!b.prazo) return -1; return a.prazo.localeCompare(b.prazo); }
+  return String(a[col] || "").localeCompare(String(b[col] || ""), "pt-BR", { sensitivity: "base" });
+}
+function alertaPrazo(c) {
+  if (!c.prazo || c.status === "Entregue") return "";
+  const d = diasAte(c.prazo);
+  if (d < 0) return '<span class="alerta alerta-vermelho">atrasado ' + plural(-d, "dia", "dias") + "</span>";
+  if (d === 0) return '<span class="alerta alerta-amarelo">vence hoje</span>';
+  if (d <= 3) return '<span class="alerta alerta-amarelo">vence em ' + plural(d, "dia", "dias") + "</span>";
+  return "";
+}
+
+async function renderCampanhas(el) {
+  el.innerHTML = '<p class="vazio">Carregando...</p>';
+  campanhas = ((await consulta("campanhas", (q) => q.select("*"))) || []).map((c) => ({ ...c, prazo: c.prazo ? String(c.prazo).slice(0, 10) : null }));
+  const reais = campanhas.filter((c) => !c.exemplo);
+  const total = reais.length, ativas = reais.filter((c) => c.ativa).length;
+  const valorTotal = reais.reduce((s, c) => s + num(c.valor), 0);
+  const videosTotal = reais.reduce((s, c) => s + num(c.qtd), 0);
+  const ticket = videosTotal > 0 ? valorTotal / videosTotal : 0;
+  const receber = reais.filter((c) => c.pagamento !== "pago").reduce((s, c) => s + num(c.valor), 0);
+  const recebido = reais.filter((c) => c.pagamento === "pago").reduce((s, c) => s + num(c.valor), 0);
+
+  el.innerHTML =
+    '<div class="faixa-numeros">' +
+      "<div><small>Campanhas</small><strong>" + total + "</strong></div>" +
+      "<div><small>Ativas</small><strong>" + ativas + "</strong></div>" +
+      "<div><small>Valor total</small><strong>" + brl.format(valorTotal) + "</strong><span>" + brl.format(ticket) + " por vídeo</span></div>" +
+      "<div><small>A receber</small><strong>" + brl.format(receber) + "</strong><span>" + brl.format(recebido) + " já recebido</span></div>" +
+    "</div>" +
+    '<div class="barra-acoes">' +
+      '<div class="segmentos" id="campFiltro">' + [["todas", "Todas"], ["ativas", "Ativas"], ["finalizadas", "Finalizadas"]].map((f) => '<button data-f="' + f[0] + '" class="' + (estadoCamp.filtro === f[0] ? "ativo" : "") + '">' + f[1] + "</button>").join("") + "</div>" +
+      '<input class="campo-busca" id="buscaCamp" type="search" placeholder="Buscar campanha ou cliente" value="' + esc(estadoCamp.busca) + '">' +
+      '<span class="espaco"></span>' +
+      '<button class="btn" id="btnCsvCamp">' + ICONES.baixar + "Baixar CSV</button>" +
+      '<button class="btn btn-principal" id="btnNovaCamp">' + ICONES.mais + "Adicionar campanha</button>" +
+    "</div>" +
+    '<div class="tabela-caixa"><table><thead><tr id="thCamp"></tr></thead><tbody id="tbCamp"></tbody></table></div>';
+
+  const desenhar = () => {
+    $("#thCamp").innerHTML = COLUNAS_CAMP.map(([col, rot]) => '<th class="ordenavel' + (estadoCamp.col === col ? " ordenado" : "") + '" data-col="' + col + '">' + (col === "favorita" ? ICONES.estrela.replace("<svg", '<svg style="width:14px;height:14px"') : rot) +
+      '<span class="seta">' + (estadoCamp.col === col ? (estadoCamp.dir > 0 ? "▲" : "▼") : "⇅") + "</span></th>").join("");
+    const t = estadoCamp.busca.toLowerCase();
+    const lista = campanhas.filter((c) => (estadoCamp.filtro === "todas" || (estadoCamp.filtro === "ativas" ? c.ativa : !c.ativa)) &&
+      (!t || [c.campanha, c.cliente].some((x) => String(x || "").toLowerCase().includes(t))))
+      .sort((a, b) => comparar(a, b, estadoCamp.col) * estadoCamp.dir);
+    $("#tbCamp").innerHTML = lista.length === 0
+      ? '<tr><td colspan="9" class="vazio">' + (campanhas.length ? "Nenhuma campanha com esse filtro." : "Nenhuma campanha ainda. Clique em \"Adicionar campanha\".") + "</td></tr>"
+      : lista.map((c) => '<tr class="clicavel' + (c.favorita ? " favorita" : "") + '" data-id="' + c.id + '">' +
+          '<td><button class="estrela' + (c.favorita ? " ligada" : "") + '" data-estrela title="Destacar">' + ICONES.estrela + "</button></td>" +
+          '<td><b style="font-weight:500">' + esc(c.campanha) + "</b>" + tagExemplo(c) + "</td><td>" + esc(c.cliente) + "</td>" +
+          '<td><span class="pilula ' + (c.tipo === "Publicidade" ? "p-publicidade" : "p-conteudo") + '">' + esc(c.tipo) + "</span></td>" +
+          '<td><span class="pilula p-status">' + esc(c.status) + "</span></td>" +
+          "<td>" + num(c.qtd) + "</td><td>" + brl.format(num(c.valor)) + "</td>" +
+          '<td style="white-space:nowrap">' + dataCurta(c.prazo) + alertaPrazo(c) + "</td>" +
+          '<td><span class="pilula ' + (c.pagamento === "pago" ? "p-pago" : "p-pendente") + '">' + (c.pagamento === "pago" ? "Pago" : "Pendente") + "</span></td></tr>").join("");
+  };
+  desenhar();
+  $("#thCamp").addEventListener("click", (e) => { const th = e.target.closest("[data-col]"); if (!th) return; if (estadoCamp.col === th.dataset.col) estadoCamp.dir *= -1; else { estadoCamp.col = th.dataset.col; estadoCamp.dir = 1; } desenhar(); });
+  $("#campFiltro").addEventListener("click", (e) => { const b = e.target.closest("[data-f]"); if (!b) return; estadoCamp.filtro = b.dataset.f; $$("#campFiltro button").forEach((x) => x.classList.toggle("ativo", x === b)); desenhar(); });
+  $("#buscaCamp").addEventListener("input", (e) => { estadoCamp.busca = e.target.value; desenhar(); });
+  $("#btnNovaCamp").addEventListener("click", () => formCampanha(null));
+  $("#tbCamp").addEventListener("click", async (e) => {
+    const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+    const c = campanhas.find((x) => String(x.id) === tr.dataset.id); if (!c) return;
+    if (e.target.closest("[data-estrela]")) { if (await gravar("campanhas", { favorita: !c.favorita }, c.id)) { c.favorita = !c.favorita; desenhar(); } return; }
+    formCampanha(c);
+  });
+  $("#btnCsvCamp").addEventListener("click", () => baixarCSV("campanhas-" + HOJE + ".csv",
+    ["Favorita", "Campanha", "Cliente", "Tipo", "Status", "Qtd", "Valor", "Prazo", "Pagamento", "Ativa"],
+    campanhas.map((c) => [c.favorita ? "sim" : "", c.campanha, c.cliente, c.tipo, c.status, num(c.qtd), num(c.valor).toFixed(2).replace(".", ","), dataCurta(c.prazo), c.pagamento === "pago" ? "Pago" : "Pendente", c.ativa ? "sim" : "não"])));
+}
+
+function formCampanha(c) {
+  formulario({
+    titulo: c ? "Editar campanha" : "Nova campanha",
+    valores: c || { tipo: "Conteúdo", status: "Briefing", qtd: 1, valor: 0, pagamento: "pendente", ativa: true, favorita: false },
+    campos: [
+      { n: "campanha", r: "Campanha", req: true, inteiro: true },
+      { n: "cliente", r: "Cliente" },
+      { n: "tipo", r: "Tipo", t: "select", op: [["Conteúdo", "Conteúdo"], ["Publicidade", "Publicidade"]] },
+      { n: "status", r: "Status", t: "select", op: FUNIL.map((s) => [s, s]) },
+      { n: "prazo", r: "Prazo", t: "date" },
+      { n: "qtd", r: "Quantidade de vídeos", t: "number" },
+      { n: "valor", r: "Valor (R$)", t: "number", passo: "0.01" },
+      { n: "pagamento", r: "Pagamento", t: "select", op: [["pendente", "Pendente"], ["pago", "Pago"]] },
+      { n: "ativa", r: "Campanha ativa (desmarque quando finalizar)", t: "check" },
+      { n: "favorita", r: "Destacar com estrela", t: "check" }
+    ],
+    aoSalvar: async (d) => { d.qtd = d.qtd == null ? 0 : d.qtd; d.valor = d.valor == null ? 0 : d.valor; const ok = await gravar("campanhas", d, c && c.id); if (ok) { toast(c ? "Campanha atualizada" : "Campanha adicionada"); recarregar(); } return ok; },
+    aoApagar: c ? async () => { const ok = await apagar("campanhas", c.id); if (ok) { toast("Campanha apagada"); recarregar(); } return ok; } : null
+  });
+}
+
+/* =====================================================================
+   5. CHECKLIST DO PORTFÓLIO (conteúdo vem de js/biblioteca.js)
+   ===================================================================== */
+let marcados = {};
+let subAba = "checklist";
+const abertas = new Set();
+const revisaoMarcada = new Set();
+
+async function renderChecklist(el) {
+  const B = window.Biblioteca;
+  if (!B) { el.innerHTML = '<div class="aviso">Não encontrei o arquivo js/biblioteca.js. Ele traz o conteúdo do checklist.</div>'; return; }
+  const lidos = await consulta("marcados", (q) => q.select("chave, marcado"));
+  marcados = {};
+  (lidos || []).forEach((m) => { if (m.marcado) marcados[m.chave] = true; });
+  el.innerHTML = '<div class="sub-abas" id="subAbas">' +
+    [["checklist", "Checklist do portfólio"], ["referencias", "Referências de vídeo"], ["roteiros", "Roteiros"], ["ideias", "Ideias por nicho"], ["revisar", "Revisar meu roteiro"]]
+      .map((s) => '<button data-sub="' + s[0] + '" class="' + (subAba === s[0] ? "ativo" : "") + '">' + s[1] + "</button>").join("") +
+    '</div><div id="subConteudo"></div>';
+  $("#subAbas").addEventListener("click", (e) => { const b = e.target.closest("[data-sub]"); if (!b) return; subAba = b.dataset.sub; $$("#subAbas button").forEach((x) => x.classList.toggle("ativo", x === b)); desenharSub(); });
+  desenharSub();
+}
+
+function sanfonaHTML(id, cabeca, corpo, lado) {
+  return '<div class="sanfona' + (abertas.has(id) ? " aberta" : "") + '" data-sanfona="' + esc(id) + '"><button type="button">' + cabeca + '<span class="lado">' + (lado || "") + ICONES.abre + '</span></button><div class="sanfona-corpo">' + corpo + "</div></div>";
+}
+function ligarSanfonas(caixa) {
+  caixa.addEventListener("click", (e) => {
+    const b = e.target.closest(".sanfona > button"); if (!b) return;
+    const s = b.parentNode; const id = s.dataset.sanfona;
+    s.classList.toggle("aberta");
+    if (s.classList.contains("aberta")) abertas.add(id); else abertas.delete(id);
+  });
+}
+
+function desenharSub() {
+  const B = window.Biblioteca, caixa = $("#subConteudo");
+  const novo = caixa.cloneNode(false); caixa.replaceWith(novo); /* limpa os eventos antigos */
+  const el = $("#subConteudo");
+
+  if (subAba === "checklist") {
+    const secoes = B.CHECKLIST || [];
+    const totalItens = secoes.reduce((s, sec) => s + (sec.itens || []).length, 0);
+    const feitos = secoes.reduce((s, sec) => s + (sec.itens || []).filter((_, i) => marcados["checklist:" + sec.id + ":" + i]).length, 0);
+    const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
+    el.innerHTML = '<div class="progresso-geral"><b style="font-weight:500">' + pct(feitos, totalItens) + '% pronto</b><span class="progresso"><i style="width:' + pct(feitos, totalItens) + '%"></i></span><small style="color:var(--tinta-suave)">' + feitos + " de " + totalItens + "</small></div>" +
+      secoes.map((sec) => {
+        const itens = sec.itens || [];
+        const f = itens.filter((_, i) => marcados["checklist:" + sec.id + ":" + i]).length;
+        return sanfonaHTML("ck-" + sec.id,
+          "<span>" + esc(sec.emoji) + '</span><span><span class="titulo">' + esc(sec.nome) + '</span><span class="resumo">' + esc(sec.resumo) + "</span></span>",
+          '<div class="porque"><b>Por que importa:</b> ' + rico(sec.porque) + "</div>" +
+          itens.map((it, i) => { const chave = "checklist:" + sec.id + ":" + i; const m = !!marcados[chave];
+            return '<label class="item-check' + (m ? " marcado" : "") + '"><input type="checkbox" data-chave="' + esc(chave) + '"' + (m ? " checked" : "") + '><span><span class="t">' + rico(it.t) + '</span><span class="d">' + rico(it.d) + "</span></span></label>"; }).join(""),
+          f + "/" + itens.length + '<span class="progresso"><i style="width:' + pct(f, itens.length) + '%"></i></span>');
+      }).join("");
+    ligarSanfonas(el);
+    el.addEventListener("change", async (e) => {
+      const cx = e.target.closest("[data-chave]"); if (!cx) return;
+      const chave = cx.dataset.chave, marcado = cx.checked;
+      if (marcado) marcados[chave] = true; else delete marcados[chave];
+      desenharSub();
+      try {
+        const { error } = await db.from("marcados").upsert({ chave: chave, marcado: marcado, atualizado_em: new Date().toISOString() });
+        if (error) throw error;
+      } catch (erro) { avisar("marcados", erro); toast("Marquei aqui, mas não consegui salvar no banco."); }
+    });
+  }
+
+  if (subAba === "referencias") {
+    const refs = B.REFERENCIAS || [];
+    el.innerHTML = '<div class="grade-ref">' + refs.map((r, i) => '<button class="ref" data-ref="' + i + '"><div class="ref-capa cor-' + esc(r.cor || "areia") + '"><span class="est">' + esc(r.estilo) + "</span>" + esc(r.emoji) + '<span class="dur">' + esc(r.duracao) + "</span></div><h3>" + esc(r.titulo) + "</h3><small>" + esc(r.marca) + "</small></button>").join("") + "</div>";
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ref]"); if (!b) return;
+      const r = refs[Number(b.dataset.ref)];
+      abrirJanela(r.emoji + " " + r.titulo,
+        '<div class="ficha"><p>' + esc([r.marca, r.estilo, r.duracao, r.audiencia].filter(Boolean).join(" · ")) + "</p>" +
+        '<h3>Gancho</h3><p class="gancho">' + rico(r.gancho) + "</p>" +
+        "<h3>Por que funciona</h3><p>" + rico(r.porque) + "</p>" +
+        "<h3>Diferencial</h3><p>" + rico(r.diferencial) + "</p>" +
+        "<h3>Erro comum</h3><p>" + rico(r.erro) + "</p>" +
+        '<h3>Roteiro</h3><ul class="blocos">' + (r.roteiro || []).map((b2) => '<li><span class="tempo">' + esc(b2.t) + "</span><span>" + rico(b2.o) + "</span></li>").join("") + "</ul>" +
+        (r.youtube ? '<div class="form-rodape"><span class="espaco"></span><a class="btn btn-principal" href="' + esc(r.youtube) + '" target="_blank" rel="noopener">' + ICONES.play + "Assistir</a></div>" : "") + "</div>", true);
+    });
+  }
+
+  if (subAba === "roteiros") {
+    el.innerHTML = (B.TIPOS || []).map((t) => sanfonaHTML("tp-" + t.id,
+      "<span>" + esc(t.emoji) + '</span><span><span class="titulo">' + esc(t.nome) + '</span><span class="resumo">' + esc(t.duracao) + "</span></span>",
+      '<div class="porque"><b>Quando usar:</b> ' + rico(t.porque) + "</div>" +
+      '<ul class="blocos">' + (t.beats || []).map((b2) => '<li><span class="tempo">' + esc(b2.t) + "</span><span>" + rico(b2.o) + "</span></li>").join("") + "</ul>" +
+      ((t.erros || []).length ? '<h3 style="font-size:13px;font-weight:600;margin:12px 0 4px">Erros comuns</h3><ul style="margin:0;padding-left:18px;font-size:13px;color:var(--tinta-suave)">' + t.erros.map((x) => "<li>" + rico(x) + "</li>").join("") + "</ul>" : ""))).join("");
+    ligarSanfonas(el);
+  }
+
+  if (subAba === "ideias") {
+    el.innerHTML = (B.NICHOS || []).map((n) => sanfonaHTML("ni-" + n.id,
+      "<span>" + esc(n.emoji) + '</span><span class="titulo">' + esc(n.nome) + "</span>",
+      '<ul class="ideias">' + (n.ideias || []).map((i2) => "<li><b>" + rico(i2.t) + "</b><span>Gancho: " + rico(i2.gancho) + "</span></li>").join("") + "</ul>",
+      plural((n.ideias || []).length, "ideia", "ideias"))).join("");
+    ligarSanfonas(el);
+  }
+
+  if (subAba === "revisar") {
+    let texto = "";
+    try { texto = localStorage.getItem("roteiroEmRevisao") || ""; } catch (erro) {}
+    const blocos = B.REVISAO || [];
+    const total = blocos.reduce((s, b2) => s + (b2.itens || []).length, 0);
+    el.innerHTML = '<textarea class="roteiro" id="txtRoteiro" placeholder="Cole aqui o seu roteiro para revisar">' + esc(texto) + "</textarea>" +
+      '<div class="progresso-geral"><b style="font-weight:500">' + revisaoMarcada.size + " de " + total + ' conferidos</b><span class="progresso"><i style="width:' + (total ? Math.round((revisaoMarcada.size / total) * 100) : 0) + '%"></i></span><button class="btn" id="btnLimparRev">Começar de novo</button></div>' +
+      blocos.map((b2, bi) => '<div class="cartao"><h2>' + esc(b2.emoji) + " " + esc(b2.bloco) + "</h2>" +
+        (b2.itens || []).map((it, i) => { const k = bi + ":" + i, m = revisaoMarcada.has(k);
+          return '<label class="item-check' + (m ? " marcado" : "") + '"><input type="checkbox" data-rev="' + k + '"' + (m ? " checked" : "") + '><span><span class="t">' + rico(it.t) + '</span><span class="d">' + rico(it.d) + "</span></span></label>"; }).join("") + "</div>").join("");
+    $("#txtRoteiro").addEventListener("input", (e) => { try { localStorage.setItem("roteiroEmRevisao", e.target.value); } catch (erro) {} });
+    $("#btnLimparRev").addEventListener("click", () => { revisaoMarcada.clear(); try { localStorage.removeItem("roteiroEmRevisao"); } catch (erro) {} desenharSub(); });
+    el.addEventListener("change", (e) => { const cx = e.target.closest("[data-rev]"); if (!cx) return; if (cx.checked) revisaoMarcada.add(cx.dataset.rev); else revisaoMarcada.delete(cx.dataset.rev); desenharSub(); });
+  }
+}
+
+/* =====================================================================
+   INÍCIO: confere a sessão ANTES de mostrar qualquer coisa
+   ===================================================================== */
+(async function iniciar() {
+  if (!db) {
+    document.documentElement.classList.remove("trancado");
+    $("#avisos").innerHTML = '<div class="aviso">Não consegui carregar o Supabase. Confira a internet e recarregue a página.</div>';
+    return;
+  }
+  let sessao = null;
+  try { const { data } = await db.auth.getSession(); sessao = data && data.session; } catch (erro) { sessao = null; }
+  if (!sessao) { location.replace("../login/"); return; }
+  db.auth.onAuthStateChange((evento) => { if (evento === "SIGNED_OUT") location.replace("../login/"); });
+  $("#menuEmail").textContent = sessao.user.email || "";
+  document.documentElement.classList.remove("trancado");
+  if (String(sessao.user.email || "").toLowerCase() !== DONA) {
+    $("#avisos").innerHTML = '<div class="aviso">Você entrou com <b>' + esc(sessao.user.email) + "</b>. O banco só libera os dados para " + esc(DONA) + ".</div>";
+  }
+  abrirAba((location.hash || "").replace("#", "") || "portfolio");
+})();
