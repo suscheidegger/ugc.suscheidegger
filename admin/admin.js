@@ -268,6 +268,8 @@ async function renderPortfolio(el) {
     '<td><div class="texto-curto" title="' + esc(v.titulo) + '">' + esc(v.titulo) + tagExemplo(v) + "</div>" + (v.legenda ? '<small style="color:var(--tinta-suave)">' + esc(v.legenda) + "</small>" : "") + "</td>" +
     "<td>" + esc(v.marca) + "</td><td>" + esc(nomeNicho(v.nicho)) + "</td><td>" + esc(v.destaque) + "</td>" +
     '<td><div class="acoes-linha">' +
+      '<button class="btn-icone" data-acao="subir" title="Subir uma posição"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>' +
+      '<button class="btn-icone" data-acao="descer" title="Descer uma posição"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>' +
       '<button class="btn-icone" data-acao="olho" title="' + (v.visivel ? "Esconder do site" : "Mostrar no site") + '">' + (v.visivel ? ICONES.olho : ICONES.olhoFechado) + "</button>" +
       '<button class="btn-icone" data-acao="editar" title="Editar">' + ICONES.editar + "</button>" +
       '<button class="btn-icone" data-acao="apagar" title="Apagar">' + ICONES.apagar + "</button>" +
@@ -289,6 +291,15 @@ async function renderPortfolio(el) {
   tb.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-acao]"); if (!b) return;
     const v = videos.find((x) => String(x.id) === b.closest("tr").dataset.id); if (!v) return;
+    if (b.dataset.acao === "subir" || b.dataset.acao === "descer") {
+      /* setinhas: trocam o vídeo de lugar com o vizinho de cima ou de baixo (dentro do nicho escolhido) */
+      const tr = b.closest("tr");
+      const vizinho = b.dataset.acao === "subir" ? tr.previousElementSibling : tr.nextElementSibling;
+      if (!vizinho || !vizinho.dataset.id) return;
+      tb.insertBefore(tr, b.dataset.acao === "subir" ? vizinho : vizinho.nextSibling);
+      tb.dispatchEvent(new CustomEvent("ordemMudou"));
+      return;
+    }
     if (b.dataset.acao === "editar") formVideo(v);
     if (b.dataset.acao === "apagar" && confirm("Apagar o vídeo \"" + v.titulo + "\"? Isso não tem volta.")) { if (await apagar("videos", v.id)) { toast("Vídeo apagado"); recarregar(); } }
     if (b.dataset.acao === "olho") { if (await gravar("videos", { visivel: !v.visivel }, v.id)) { toast(v.visivel ? "Vídeo escondido do site" : "Vídeo de volta no site"); recarregar(); } }
@@ -314,26 +325,32 @@ function ativarArrastar(tb) {
       const r = alvo.getBoundingClientRect();
       tb.insertBefore(linha, ev.clientY > r.top + r.height / 2 ? alvo.nextSibling : alvo);
     };
-    const soltar = async () => {
+    const soltar = () => {
       document.removeEventListener("pointermove", mover); document.removeEventListener("pointerup", soltar); document.removeEventListener("pointercancel", soltar);
       document.body.style.userSelect = "";
       linha.classList.remove("arrastando");
-      const ids = $$("tr[data-id]", tb).map((tr) => tr.dataset.id);
-      const achar = (id) => videos.find((x) => String(x.id) === id);
-      /* em "Todos" a ordem é refeita de 10 em 10. Dentro de um nicho, os vídeos trocam de lugar
-         entre si, reaproveitando as posições que já tinham, sem mexer nos outros nichos. */
-      const ordens = filtroNichoVideos === "todos"
-        ? ids.map((_, i) => (i + 1) * 10)
-        : ids.map((id) => num((achar(id) || {}).ordem)).sort((a, b) => a - b);
-      const mudancas = ids.map((id, i) => ({ id: id, ordem: ordens[i] })).filter((m) => { const v = achar(m.id); return v && v.ordem !== m.ordem; });
-      if (!mudancas.length) return;
-      const resultados = await Promise.all(mudancas.map((m) => gravar("videos", { ordem: m.ordem }, m.id)));
-      mudancas.forEach((m) => { const v = achar(m.id); if (v) v.ordem = m.ordem; });
-      videos.sort((a, b) => num(a.ordem) - num(b.ordem));
-      toast(resultados.every(Boolean) ? "Ordem salva. O site já mostra assim." : "Parte da ordem não foi salva.");
+      salvarOrdem(tb);
     };
     document.addEventListener("pointermove", mover, { passive: false }); document.addEventListener("pointerup", soltar); document.addEventListener("pointercancel", soltar);
   });
+  tb.addEventListener("ordemMudou", () => salvarOrdem(tb));
+}
+
+/* grava no banco a ordem que está na tela */
+async function salvarOrdem(tb) {
+  const ids = $$("tr[data-id]", tb).map((tr) => tr.dataset.id);
+  const achar = (id) => videos.find((x) => String(x.id) === id);
+  /* em "Todos" a ordem é refeita de 10 em 10. Dentro de um nicho, os vídeos trocam de lugar
+     entre si, reaproveitando as posições que já tinham, sem mexer nos outros nichos. */
+  const ordens = filtroNichoVideos === "todos"
+    ? ids.map((_, i) => (i + 1) * 10)
+    : ids.map((id) => num((achar(id) || {}).ordem)).sort((a, b) => a - b);
+  const mudancas = ids.map((id, i) => ({ id: id, ordem: ordens[i] })).filter((m) => { const v = achar(m.id); return v && v.ordem !== m.ordem; });
+  if (!mudancas.length) return;
+  const resultados = await Promise.all(mudancas.map((m) => gravar("videos", { ordem: m.ordem }, m.id)));
+  mudancas.forEach((m) => { const v = achar(m.id); if (v) v.ordem = m.ordem; });
+  videos.sort((a, b) => num(a.ordem) - num(b.ordem));
+  toast(resultados.every(Boolean) ? "Ordem salva. O site já mostra assim." : "Parte da ordem não foi salva.");
 }
 
 function formVideo(v) {
