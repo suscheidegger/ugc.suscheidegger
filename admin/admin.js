@@ -208,6 +208,7 @@ $("#btnSair").addEventListener("click", async () => { try { await db.auth.signOu
    1. PORTFÓLIO
    ===================================================================== */
 let videos = [];
+let filtroNichoVideos = "todos";
 const srcCapa = (c) => !c ? "" : /^https?:\/\//.test(c) ? c : "../" + c.replace(/^\.?\//, "");
 /* capa automática: com o campo Capa vazio, usa a imagem do próprio vídeo do YouTube */
 const capaYoutube = (link) => { const m = String(link || "").match(/(?:youtube\.com\/(?:shorts\/|watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,})/); return m ? "https://i.ytimg.com/vi/" + m[1] + "/oar2.jpg" : ""; };
@@ -257,19 +258,31 @@ async function renderPortfolio(el) {
       "</div>" +
     "</div>" +
     '<div class="barra-acoes"><h2 style="font-size:14px;margin:0">Meus vídeos</h2><span class="espaco"></span><button class="btn btn-principal" id="btnNovoVideo">' + ICONES.mais + "Adicionar vídeo</button></div>" +
-    '<div class="tabela-caixa"><table><thead><tr><th style="width:34px"></th><th style="width:50px">Capa</th><th>Título</th><th>Marca</th><th>Nicho</th><th>Destaque</th><th style="width:120px"></th></tr></thead><tbody id="tbVideos">' +
-      (videos.length === 0 ? '<tr><td colspan="7" class="vazio">Nenhum vídeo ainda. Clique em "Adicionar vídeo".</td></tr>' :
-      videos.map((v) => '<tr data-id="' + v.id + '" class="' + (v.visivel ? "" : "escondido") + '">' +
-        '<td><span class="alca" title="Arraste para mudar a ordem">' + ICONES.alca + "</span></td>" +
-        "<td>" + (capaDoVideo(v) ? '<img class="mini-capa" src="' + esc(capaDoVideo(v)) + '" alt="" loading="lazy" onerror="if(this.src.indexOf(\'oar2\')>0){this.src=this.src.replace(\'oar2\',\'hqdefault\')}">' : '<span class="mini-capa"></span>') + "</td>" +
-        '<td><div class="texto-curto" title="' + esc(v.titulo) + '">' + esc(v.titulo) + tagExemplo(v) + "</div>" + (v.legenda ? '<small style="color:var(--tinta-suave)">' + esc(v.legenda) + "</small>" : "") + "</td>" +
-        "<td>" + esc(v.marca) + "</td><td>" + esc(nomeNicho(v.nicho)) + "</td><td>" + esc(v.destaque) + "</td>" +
-        '<td><div class="acoes-linha">' +
-          '<button class="btn-icone" data-acao="olho" title="' + (v.visivel ? "Esconder do site" : "Mostrar no site") + '">' + (v.visivel ? ICONES.olho : ICONES.olhoFechado) + "</button>" +
-          '<button class="btn-icone" data-acao="editar" title="Editar">' + ICONES.editar + "</button>" +
-          '<button class="btn-icone" data-acao="apagar" title="Apagar">' + ICONES.apagar + "</button>" +
-        "</div></td></tr>").join("")) +
-    "</tbody></table></div>";
+    '<div class="sub-abas" id="filtroNichos"></div>' +
+    '<div class="tabela-caixa"><table><thead><tr><th style="width:34px"></th><th style="width:50px">Capa</th><th>Título</th><th>Marca</th><th>Nicho</th><th>Destaque</th><th style="width:120px"></th></tr></thead><tbody id="tbVideos"></tbody></table></div>';
+
+  /* botões de nicho, iguais aos do portfólio, com quantos vídeos cada um tem */
+  const linhaVideo = (v) => '<tr data-id="' + v.id + '" class="' + (v.visivel ? "" : "escondido") + '">' +
+    '<td><span class="alca" title="Arraste para mudar a ordem">' + ICONES.alca + "</span></td>" +
+    "<td>" + (capaDoVideo(v) ? '<img class="mini-capa" src="' + esc(capaDoVideo(v)) + '" alt="" loading="lazy" onerror="if(this.src.indexOf(\'oar2\')>0){this.src=this.src.replace(\'oar2\',\'hqdefault\')}">' : '<span class="mini-capa"></span>') + "</td>" +
+    '<td><div class="texto-curto" title="' + esc(v.titulo) + '">' + esc(v.titulo) + tagExemplo(v) + "</div>" + (v.legenda ? '<small style="color:var(--tinta-suave)">' + esc(v.legenda) + "</small>" : "") + "</td>" +
+    "<td>" + esc(v.marca) + "</td><td>" + esc(nomeNicho(v.nicho)) + "</td><td>" + esc(v.destaque) + "</td>" +
+    '<td><div class="acoes-linha">' +
+      '<button class="btn-icone" data-acao="olho" title="' + (v.visivel ? "Esconder do site" : "Mostrar no site") + '">' + (v.visivel ? ICONES.olho : ICONES.olhoFechado) + "</button>" +
+      '<button class="btn-icone" data-acao="editar" title="Editar">' + ICONES.editar + "</button>" +
+      '<button class="btn-icone" data-acao="apagar" title="Apagar">' + ICONES.apagar + "</button>" +
+    "</div></td></tr>";
+  const desenharVideos = () => {
+    const contagem = {};
+    videos.forEach((v) => { contagem[v.nicho] = (contagem[v.nicho] || 0) + 1; });
+    if (filtroNichoVideos !== "todos" && !contagem[filtroNichoVideos]) filtroNichoVideos = "todos";
+    $("#filtroNichos").innerHTML = [["todos", "Todos"], ...NICHOS.filter((n) => contagem[n[0]])].map((n) =>
+      '<button type="button" data-nicho="' + n[0] + '" class="' + (filtroNichoVideos === n[0] ? "ativo" : "") + '">' + esc(n[1]) + " (" + (n[0] === "todos" ? videos.length : contagem[n[0]]) + ")</button>").join("");
+    const lista = filtroNichoVideos === "todos" ? videos : videos.filter((v) => v.nicho === filtroNichoVideos);
+    $("#tbVideos").innerHTML = lista.length === 0 ? '<tr><td colspan="7" class="vazio">Nenhum vídeo ainda. Clique em "Adicionar vídeo".</td></tr>' : lista.map(linhaVideo).join("");
+  };
+  desenharVideos();
+  $("#filtroNichos").addEventListener("click", (e) => { const b = e.target.closest("[data-nicho]"); if (!b) return; filtroNichoVideos = b.dataset.nicho; desenharVideos(); });
 
   $("#btnNovoVideo").addEventListener("click", () => formVideo(null));
   const tb = $("#tbVideos");
@@ -302,10 +315,17 @@ function ativarArrastar(tb) {
       alca.removeEventListener("pointermove", mover); alca.removeEventListener("pointerup", soltar); alca.removeEventListener("pointercancel", soltar);
       linha.classList.remove("arrastando");
       const ids = $$("tr[data-id]", tb).map((tr) => tr.dataset.id);
-      const mudancas = ids.map((id, i) => ({ id: id, ordem: (i + 1) * 10 })).filter((m) => { const v = videos.find((x) => String(x.id) === m.id); return v && v.ordem !== m.ordem; });
+      const achar = (id) => videos.find((x) => String(x.id) === id);
+      /* em "Todos" a ordem é refeita de 10 em 10. Dentro de um nicho, os vídeos trocam de lugar
+         entre si, reaproveitando as posições que já tinham, sem mexer nos outros nichos. */
+      const ordens = filtroNichoVideos === "todos"
+        ? ids.map((_, i) => (i + 1) * 10)
+        : ids.map((id) => num((achar(id) || {}).ordem)).sort((a, b) => a - b);
+      const mudancas = ids.map((id, i) => ({ id: id, ordem: ordens[i] })).filter((m) => { const v = achar(m.id); return v && v.ordem !== m.ordem; });
       if (!mudancas.length) return;
       const resultados = await Promise.all(mudancas.map((m) => gravar("videos", { ordem: m.ordem }, m.id)));
-      mudancas.forEach((m) => { const v = videos.find((x) => String(x.id) === m.id); if (v) v.ordem = m.ordem; });
+      mudancas.forEach((m) => { const v = achar(m.id); if (v) v.ordem = m.ordem; });
+      videos.sort((a, b) => num(a.ordem) - num(b.ordem));
       toast(resultados.every(Boolean) ? "Ordem salva. O site já mostra assim." : "Parte da ordem não foi salva.");
     };
     alca.addEventListener("pointermove", mover); alca.addEventListener("pointerup", soltar); alca.addEventListener("pointercancel", soltar);
@@ -316,7 +336,7 @@ function formVideo(v) {
   const maior = videos.reduce((m, x) => Math.max(m, num(x.ordem)), 0);
   formulario({
     titulo: v ? "Editar vídeo" : "Novo vídeo",
-    valores: v || { visivel: true, ordem: maior + 10, formato: "vídeo UGC 9:16", nicho: "beleza" },
+    valores: v || { visivel: true, ordem: maior + 10, formato: "vídeo UGC 9:16", nicho: filtroNichoVideos !== "todos" ? filtroNichoVideos : "beleza" },
     campos: [
       { n: "titulo", r: "Título", req: true, inteiro: true },
       { n: "link", r: "Link do vídeo", t: "url", inteiro: true, dica: "https://youtube.com/shorts/..." },
