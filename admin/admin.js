@@ -417,7 +417,7 @@ async function renderCalendario(el) {
   el.innerHTML = '<p class="vazio">Carregando...</p>';
   const [ev, camps] = await Promise.all([
     consulta("calendario", (q) => q.select("*").order("data", { ascending: true })),
-    consulta("campanhas", (q) => q.select("id, campanha, cliente, tipo, status, qtd, valor, prazo, pagamento, ativa, favorita, exemplo").not("prazo", "is", null))
+    consulta("campanhas", (q) => q.select("*").not("prazo", "is", null))
   ]);
   eventos = (ev || []).map((e) => ({ ...e, data: String(e.data).slice(0, 10) }));
   campanhasCal = (camps || []).map((c) => ({ ...c, prazo: String(c.prazo).slice(0, 10) }));
@@ -517,7 +517,20 @@ function formEvento(ev, dataInicial) {
    ===================================================================== */
 let campanhas = [];
 const estadoCamp = { filtro: "todas", busca: "", col: "prazo", dir: 1 };
-const COLUNAS_CAMP = [["favorita", ""], ["campanha", "Campanha"], ["cliente", "Cliente"], ["tipo", "Tipo"], ["status", "Status"], ["qtd", "Qtd"], ["valor", "Valor"], ["prazo", "Prazo"], ["pagamento", "Pagamento"]];
+const COLUNAS_CAMP = [["favorita", ""], ["campanha", "Campanha"], ["cliente", "Cliente"], ["tipo", "Tipo"], ["status", "Status"], ["qtd", "Qtd"], ["valor", "Valor"], ["prazo", "Prazo"], ["rastreio", "Rastreio"], ["pagamento", "Pagamento"]];
+
+/* código de rastreio: o botão abre o site dos Correios já pesquisando o código */
+const ICONE_CAIXA = '<svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/></svg>';
+const linkCorreios = (codigo) => "https://rastreamento.correios.com.br/app/index.php?objetos=" + encodeURIComponent(codigo);
+function botaoRastreio(codigo) {
+  if (!codigo) return "";
+  return '<a class="btn" style="padding:4px 10px;font-size:12px" href="' + esc(linkCorreios(codigo)) + '" target="_blank" rel="noopener" data-fora title="Rastrear ' + esc(codigo) + ' nos Correios">' + ICONE_CAIXA + "Rastrear</a>";
+}
+/* o campo só existe depois de rodar o pedacinho de SQL do rastreio */
+function temRastreio() {
+  const lista = campanhas.length ? campanhas : campanhasCal;
+  return !lista.length || lista.some((c) => Object.prototype.hasOwnProperty.call(c, "rastreio"));
+}
 
 function comparar(a, b, col) {
   if (col === "status") return FUNIL.indexOf(a.status) - FUNIL.indexOf(b.status);
@@ -570,7 +583,7 @@ async function renderCampanhas(el) {
       (!t || [c.campanha, c.cliente].some((x) => String(x || "").toLowerCase().includes(t))))
       .sort((a, b) => comparar(a, b, estadoCamp.col) * estadoCamp.dir);
     $("#tbCamp").innerHTML = lista.length === 0
-      ? '<tr><td colspan="9" class="vazio">' + (campanhas.length ? "Nenhuma campanha com esse filtro." : "Nenhuma campanha ainda. Clique em \"Adicionar campanha\".") + "</td></tr>"
+      ? '<tr><td colspan="10" class="vazio">' + (campanhas.length ? "Nenhuma campanha com esse filtro." : "Nenhuma campanha ainda. Clique em \"Adicionar campanha\".") + "</td></tr>"
       : lista.map((c) => '<tr class="clicavel' + (c.favorita ? " favorita" : "") + '" data-id="' + c.id + '">' +
           '<td><button class="estrela' + (c.favorita ? " ligada" : "") + '" data-estrela title="Destacar">' + ICONES.estrela + "</button></td>" +
           '<td><b style="font-weight:500">' + esc(c.campanha) + "</b>" + tagExemplo(c) + "</td><td>" + esc(c.cliente) + "</td>" +
@@ -578,6 +591,7 @@ async function renderCampanhas(el) {
           '<td><span class="pilula p-status">' + esc(c.status) + "</span></td>" +
           "<td>" + num(c.qtd) + "</td><td>" + brl.format(num(c.valor)) + "</td>" +
           '<td style="white-space:nowrap">' + dataCurta(c.prazo) + alertaPrazo(c) + "</td>" +
+          "<td>" + botaoRastreio(c.rastreio) + "</td>" +
           '<td><span class="pilula ' + (c.pagamento === "pago" ? "p-pago" : "p-pendente") + '">' + (c.pagamento === "pago" ? "Pago" : "Pendente") + "</span></td></tr>").join("");
   };
   desenhar();
@@ -588,12 +602,13 @@ async function renderCampanhas(el) {
   $("#tbCamp").addEventListener("click", async (e) => {
     const tr = e.target.closest("tr[data-id]"); if (!tr) return;
     const c = campanhas.find((x) => String(x.id) === tr.dataset.id); if (!c) return;
+    if (e.target.closest("[data-fora]")) return;
     if (e.target.closest("[data-estrela]")) { if (await gravar("campanhas", { favorita: !c.favorita }, c.id)) { c.favorita = !c.favorita; desenhar(); } return; }
     formCampanha(c);
   });
   $("#btnCsvCamp").addEventListener("click", () => baixarCSV("campanhas-" + HOJE + ".csv",
-    ["Favorita", "Campanha", "Cliente", "Tipo", "Status", "Qtd", "Valor", "Prazo", "Pagamento", "Ativa"],
-    campanhas.map((c) => [c.favorita ? "sim" : "", c.campanha, c.cliente, c.tipo, c.status, num(c.qtd), num(c.valor).toFixed(2).replace(".", ","), dataCurta(c.prazo), c.pagamento === "pago" ? "Pago" : "Pendente", c.ativa ? "sim" : "não"])));
+    ["Favorita", "Campanha", "Cliente", "Tipo", "Status", "Qtd", "Valor", "Prazo", "Rastreio", "Pagamento", "Ativa"],
+    campanhas.map((c) => [c.favorita ? "sim" : "", c.campanha, c.cliente, c.tipo, c.status, num(c.qtd), num(c.valor).toFixed(2).replace(".", ","), dataCurta(c.prazo), c.rastreio || "", c.pagamento === "pago" ? "Pago" : "Pendente", c.ativa ? "sim" : "não"])));
 }
 
 function formCampanha(c) {
@@ -609,10 +624,11 @@ function formCampanha(c) {
       { n: "qtd", r: "Quantidade de vídeos", t: "number" },
       { n: "valor", r: "Valor (R$)", t: "number", passo: "0.01" },
       { n: "pagamento", r: "Pagamento", t: "select", op: [["pendente", "Pendente"], ["pago", "Pago"]] },
+      { n: "rastreio", r: "Código de rastreio (Correios)", dica: "AA123456789BR" },
       { n: "ativa", r: "Campanha ativa (desmarque quando finalizar)", t: "check" },
       { n: "favorita", r: "Destacar com estrela", t: "check" }
     ],
-    aoSalvar: async (d) => { d.qtd = d.qtd == null ? 0 : d.qtd; d.valor = d.valor == null ? 0 : d.valor; const ok = await gravar("campanhas", d, c && c.id); if (ok) { toast(c ? "Campanha atualizada" : "Campanha adicionada"); recarregar(); } return ok; },
+    aoSalvar: async (d) => { d.qtd = d.qtd == null ? 0 : d.qtd; d.valor = d.valor == null ? 0 : d.valor; if (d.rastreio) d.rastreio = d.rastreio.replace(/\s+/g, "").toUpperCase(); if (!temRastreio()) { delete d.rastreio; avisar("campanhas", { code: "42703", message: "column rastreio" }); } const ok = await gravar("campanhas", d, c && c.id); if (ok) { toast(c ? "Campanha atualizada" : "Campanha adicionada"); recarregar(); } return ok; },
     aoApagar: c ? async () => { const ok = await apagar("campanhas", c.id); if (ok) { toast("Campanha apagada"); recarregar(); } return ok; } : null
   });
 }

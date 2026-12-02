@@ -301,4 +301,11 @@ select * from (values
 where not exists (select 1 from public.videos);
 
 
+
+
+-- ---------------------------------------------------------------------
+-- 13. CÓDIGO DE RASTREIO DAS CAMPANHAS (acrescentado depois)
+-- O código dos Correios do produto que a marca enviou.
+-- ---------------------------------------------------------------------
+alter table public.campanhas add column if not exists rastreio text;
 -- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
