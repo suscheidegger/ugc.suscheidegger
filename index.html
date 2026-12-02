@@ -891,7 +891,9 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 /* bloco de imagem: usa a capa real se existir, senão o degradê com a legenda do formato */
 function bloco(classeFormato, cor, capa, legenda, alt) {
-  const img = capa ? `<img src="${esc(capa)}" alt="${esc(alt)}" loading="lazy">` : "";
+  /* capa do YouTube: se a versão vertical (oar2) não existir, usa a padrão (hqdefault) */
+  const reserva = /ytimg\.com\/vi\/[^/]+\/oar2\.jpg/.test(capa || "") ? ` onerror="this.onerror=null;this.src=this.src.replace('oar2','hqdefault')"` : "";
+  const img = capa ? `<img src="${esc(capa)}" alt="${esc(alt)}" loading="lazy"${reserva}>` : "";
   return `<div class="ph ${classeFormato} ${cor}" ${capa ? "" : `role="img" aria-label="${esc(alt)}"`}>${img}${capa ? "" : `<span class="fmt">${esc(legenda)}</span>`}</div>`;
 }
 
@@ -1177,6 +1179,12 @@ function salvarLead(dados) {
     .then(({ error }) => { if (error) console.warn("Visita não registrada:", error.message); });
 })();
 
+/* capa automática: com o campo Capa vazio, usa a imagem do próprio vídeo do YouTube */
+function capaYoutube(link) {
+  const m = String(link || "").match(/(?:youtube\.com\/(?:shorts\/|watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,})/);
+  return m ? "https://i.ytimg.com/vi/" + m[1] + "/oar2.jpg" : "";
+}
+
 /* vídeos: lê a tabela "videos" do painel e redesenha destaques e galeria */
 function lerDestaque(texto) {
   const m = String(texto || "").match(/^\s*\+?\s*([\d.,]+)\s*([kKmM]?)\s*(.*)$/);
@@ -1195,13 +1203,13 @@ function lerDestaque(texto) {
     trabalhos = lista.map((v) => {
       const d = v.destaque ? lerDestaque(v.destaque) : null;
       return { nicho: v.nicho || "beleza", titulo: v.titulo, marca: v.marca || "", detalhe: v.legenda || "", formato: v.formato || "vídeo UGC 9:16",
-        capa: v.capa || "", link: v.link || "", cor: "g1", selo: d && d.valor >= 1e6 ? "🔥 " + d.numero + " visualizações" : null };
+        capa: v.capa || capaYoutube(v.link), link: v.link || "", cor: "g1", selo: d && d.valor >= 1e6 ? "🔥 " + d.numero + " visualizações" : null };
     });
     const comDestaque = lista.filter((v) => v.destaque).map((v) => ({ v: v, d: lerDestaque(v.destaque) }))
       .sort((a, b) => b.d.valor - a.d.valor).slice(0, 3);
     if (comDestaque.length) {
       destaques = comDestaque.map(({ v, d }) => ({
-        link: v.link || "", capa: v.capa || "", cor: "g1",
+        link: v.link || "", capa: v.capa || capaYoutube(v.link), cor: "g1",
         plataforma: /tiktok/i.test(d.rotulo) ? "TikTok" : /insta|reels/i.test(d.rotulo) ? "Instagram" : /youtube/i.test(d.rotulo) ? "YouTube" : "Vídeo",
         numero: d.numero, rotulo: d.rotulo, titulo: v.titulo, contexto: v.marca || v.legenda || "",
         selo: d.valor >= 1e6 ? "🔥 " + d.numero + " visualizações" : null

@@ -209,6 +209,9 @@ $("#btnSair").addEventListener("click", async () => { try { await db.auth.signOu
    ===================================================================== */
 let videos = [];
 const srcCapa = (c) => !c ? "" : /^https?:\/\//.test(c) ? c : "../" + c.replace(/^\.?\//, "");
+/* capa automática: com o campo Capa vazio, usa a imagem do próprio vídeo do YouTube */
+const capaYoutube = (link) => { const m = String(link || "").match(/(?:youtube\.com\/(?:shorts\/|watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,})/); return m ? "https://i.ytimg.com/vi/" + m[1] + "/oar2.jpg" : ""; };
+const capaDoVideo = (v) => v.capa ? srcCapa(v.capa) : capaYoutube(v.link);
 
 async function renderPortfolio(el) {
   el.innerHTML = '<p class="vazio">Carregando...</p>';
@@ -258,7 +261,7 @@ async function renderPortfolio(el) {
       (videos.length === 0 ? '<tr><td colspan="7" class="vazio">Nenhum vídeo ainda. Clique em "Adicionar vídeo".</td></tr>' :
       videos.map((v) => '<tr data-id="' + v.id + '" class="' + (v.visivel ? "" : "escondido") + '">' +
         '<td><span class="alca" title="Arraste para mudar a ordem">' + ICONES.alca + "</span></td>" +
-        "<td>" + (v.capa ? '<img class="mini-capa" src="' + esc(srcCapa(v.capa)) + '" alt="" loading="lazy">' : '<span class="mini-capa"></span>') + "</td>" +
+        "<td>" + (capaDoVideo(v) ? '<img class="mini-capa" src="' + esc(capaDoVideo(v)) + '" alt="" loading="lazy" onerror="if(this.src.indexOf(\'oar2\')>0){this.src=this.src.replace(\'oar2\',\'hqdefault\')}">' : '<span class="mini-capa"></span>') + "</td>" +
         '<td><div class="texto-curto" title="' + esc(v.titulo) + '">' + esc(v.titulo) + tagExemplo(v) + "</div>" + (v.legenda ? '<small style="color:var(--tinta-suave)">' + esc(v.legenda) + "</small>" : "") + "</td>" +
         "<td>" + esc(v.marca) + "</td><td>" + esc(nomeNicho(v.nicho)) + "</td><td>" + esc(v.destaque) + "</td>" +
         '<td><div class="acoes-linha">' +
@@ -322,7 +325,7 @@ function formVideo(v) {
       { n: "formato", r: "Formato", dica: "vídeo UGC 9:16" },
       { n: "destaque", r: "Destaque", dica: "+2,4M views no TikTok" },
       { n: "legenda", r: "Legenda (aparece embaixo do título)", inteiro: true },
-      { n: "capa", r: "Capa", inteiro: true, dica: "fotos/minha-capa.jpg ou link de uma imagem" },
+      { n: "capa", r: "Capa", inteiro: true, dica: "deixe vazio para usar a capa do YouTube" },
       { n: "ordem", r: "Ordem (menor aparece antes)", t: "number" },
       { n: "visivel", r: "Mostrar no site", t: "check" }
     ],
