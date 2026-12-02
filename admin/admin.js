@@ -338,7 +338,11 @@ let marcas = [];
 const filtroMarcas = { texto: "", situacao: "" };
 const linkInsta = (i) => { if (!i) return ""; const s = String(i).trim(); return /^https?:\/\//.test(s) ? s : "https://instagram.com/" + s.replace(/^@/, ""); };
 const linkWhats = (t) => { let d = String(t || "").replace(/\D/g, ""); if (!d) return ""; if (d.length <= 11) d = "55" + d; return "https://wa.me/" + d; };
-const pilulaSituacao = (s) => '<span class="pilula p-' + esc(s || "lead") + '">' + esc((SITUACOES.find((x) => x[0] === s) || [s, s || "Lead"])[1]) + "</span>";
+const pilulaSituacao = (s) => !s ? "" : '<span class="pilula p-' + esc(s) + '">' + esc((SITUACOES.find((x) => x[0] === s) || [s, s])[1]) + "</span>";
+/* recorrência: quantas vezes trabalhou com a marca (2 ou mais = recorrente) */
+const celulaVezes = (n) => !num(n) ? "" : num(n) + "x" + (num(n) >= 2 ? ' <span class="pilula p-cliente">recorrente</span>' : "");
+/* o campo "vezes" só existe depois de rodar o pedacinho de SQL da recorrência */
+const temVezes = () => !marcas.length || marcas.some((m) => Object.prototype.hasOwnProperty.call(m, "vezes"));
 
 async function renderMarcas(el) {
   el.innerHTML = '<p class="vazio">Carregando...</p>';
@@ -346,20 +350,31 @@ async function renderMarcas(el) {
   el.innerHTML =
     '<div class="barra-acoes">' +
       '<input class="campo-busca" id="buscaMarcas" type="search" placeholder="Buscar por nome, @ ou e-mail" value="' + esc(filtroMarcas.texto) + '">' +
-      '<select class="filtro" id="filtroSituacao"><option value="">Todas as situações</option>' + SITUACOES.map((s) => '<option value="' + s[0] + '"' + (filtroMarcas.situacao === s[0] ? " selected" : "") + ">" + s[1] + "</option>").join("") + "</select>" +
+      '<select class="filtro" id="filtroSituacao"><option value="">Todas as situações</option>' +
+        [["sem", "Sem situação"], ...SITUACOES, ["recorrentes", "Só recorrentes"]].map((s) => '<option value="' + s[0] + '"' + (filtroMarcas.situacao === s[0] ? " selected" : "") + ">" + s[1] + "</option>").join("") + "</select>" +
       '<span class="espaco"></span>' +
       '<button class="btn" id="btnCsvMarcas">' + ICONES.baixar + "Baixar CSV</button>" +
       '<button class="btn btn-principal" id="btnNovaMarca">' + ICONES.mais + "Adicionar marca</button>" +
     "</div>" +
-    '<div class="tabela-caixa"><table><thead><tr><th>Marca</th><th>Instagram</th><th>E-mail</th><th>Telefone</th><th>Situação</th><th>Observação</th><th>Último contato</th></tr></thead><tbody id="tbMarcas"></tbody></table></div>';
+    '<div class="tabela-caixa"><table><thead><tr><th>Marca</th><th>Trabalhos</th><th>Instagram</th><th>E-mail</th><th>Telefone</th><th>Situação</th><th>Observação</th><th>Último contato</th></tr></thead><tbody id="tbMarcas"></tbody></table></div>';
+  const passaFiltro = (m) => {
+    const f = filtroMarcas.situacao;
+    if (!f) return true;
+    if (f === "sem") return !m.situacao;
+    if (f === "recorrentes") return num(m.vezes) >= 2;
+    return m.situacao === f;
+  };
   const desenhar = () => {
     const t = filtroMarcas.texto.toLowerCase();
-    const lista = marcas.filter((m) => (!filtroMarcas.situacao || m.situacao === filtroMarcas.situacao) &&
+    const lista = marcas.filter((m) => passaFiltro(m) &&
       (!t || [m.nome, m.instagram, m.email].some((x) => String(x || "").toLowerCase().includes(t))));
+    /* total ao lado do título, acompanhando a busca e o filtro */
+    if (abaAtual === "marcas") $("#tituloAba").textContent = "Marcas · " + lista.length;
     $("#tbMarcas").innerHTML = lista.length === 0
-      ? '<tr><td colspan="7" class="vazio">' + (marcas.length ? "Nenhuma marca com esse filtro." : "Sua base ainda está vazia. Quem mandar o formulário do site aparece aqui como Lead.") + "</td></tr>"
+      ? '<tr><td colspan="8" class="vazio">' + (marcas.length ? "Nenhuma marca com esse filtro." : "Sua base ainda está vazia. Quem mandar o formulário do site aparece aqui como Lead.") + "</td></tr>"
       : lista.map((m) => '<tr class="clicavel" data-id="' + m.id + '">' +
           "<td><b style=\"font-weight:500\">" + esc(m.nome) + "</b>" + tagExemplo(m) + "</td>" +
+          '<td style="white-space:nowrap">' + celulaVezes(m.vezes) + "</td>" +
           "<td>" + (m.instagram ? '<a href="' + esc(linkInsta(m.instagram)) + '" target="_blank" rel="noopener" data-fora>' + esc(m.instagram) + "</a>" : "") + "</td>" +
           "<td>" + (m.email ? '<a href="mailto:' + esc(m.email) + '" data-fora>' + esc(m.email) + "</a>" : "") + "</td>" +
           "<td>" + (m.telefone ? '<span style="display:inline-flex;align-items:center;gap:4px">' + esc(m.telefone) + ' <a class="btn-icone" href="' + esc(linkWhats(m.telefone)) + '" target="_blank" rel="noopener" title="Abrir no WhatsApp" data-fora>' + ICONES.whats + "</a></span>" : "") + "</td>" +
@@ -375,27 +390,34 @@ async function renderMarcas(el) {
     formMarca(marcas.find((m) => String(m.id) === tr.dataset.id));
   });
   $("#btnCsvMarcas").addEventListener("click", () => baixarCSV("marcas-" + HOJE + ".csv",
-    ["Marca", "Instagram", "E-mail", "Telefone", "Situação", "Observação", "Último contato"],
-    marcas.map((m) => [m.nome, m.instagram, m.email, m.telefone, (SITUACOES.find((s) => s[0] === m.situacao) || ["", m.situacao])[1], m.obs, dataCurta(m.ultimo_contato)])));
+    ["Marca", "Trabalhos", "Instagram", "E-mail", "Telefone", "Situação", "Observação", "Último contato"],
+    marcas.map((m) => [m.nome, num(m.vezes) || "", m.instagram, m.email, m.telefone, m.situacao ? (SITUACOES.find((s) => s[0] === m.situacao) || ["", m.situacao])[1] : "", m.obs, dataCurta(m.ultimo_contato)])));
 }
 
 function formMarca(m) {
   formulario({
     titulo: m ? "Editar marca" : "Nova marca",
-    valores: m || { situacao: "lead", ultimo_contato: HOJE },
+    valores: m || {},
     campos: [
       { n: "nome", r: "Marca", req: true, inteiro: true },
+      { n: "vezes", r: "Quantas vezes trabalhei com a marca", t: "number", dica: "ex: 2" },
+      { n: "situacao", r: "Situação", t: "select", op: [["", "Sem situação"], ...SITUACOES] },
       { n: "instagram", r: "Instagram", dica: "@marca" },
       { n: "email", r: "E-mail", t: "email" },
       { n: "telefone", r: "Telefone", t: "tel", dica: "27999999999" },
-      { n: "situacao", r: "Situação", t: "select", op: SITUACOES },
       { n: "ultimo_contato", r: "Último contato", t: "date" },
       { n: "obs", r: "Observação", t: "textarea", inteiro: true }
     ],
-    aoSalvar: async (d) => { const ok = await gravar("marcas", d, m && m.id); if (ok) { toast(m ? "Marca atualizada" : "Marca adicionada"); recarregar(); } return ok; },
+    aoSalvar: async (d) => {
+      if (!temVezes()) { delete d.vezes; avisar("marcas", { code: "42703", message: "column vezes" }); }
+      const ok = await gravar("marcas", d, m && m.id);
+      if (ok) { toast(m ? "Marca atualizada" : "Marca adicionada"); recarregar(); }
+      return ok;
+    },
     aoApagar: m ? async () => { const ok = await apagar("marcas", m.id); if (ok) { toast("Marca apagada"); recarregar(); } return ok; } : null
   });
 }
+
 
 /* =====================================================================
    3. CALENDÁRIO

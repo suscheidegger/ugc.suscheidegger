@@ -308,4 +308,13 @@ where not exists (select 1 from public.videos);
 -- O código dos Correios do produto que a marca enviou.
 -- ---------------------------------------------------------------------
 alter table public.campanhas add column if not exists rastreio text;
+
+
+-- ---------------------------------------------------------------------
+-- 14. RECORRÊNCIA DAS MARCAS (acrescentado depois)
+-- vezes: quantas vezes você já trabalhou com a marca.
+-- A situação deixa de começar como "lead" quando você cadastra pelo painel.
+-- ---------------------------------------------------------------------
+alter table public.marcas add column if not exists vezes integer;
+alter table public.marcas alter column situacao drop default;
 -- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
