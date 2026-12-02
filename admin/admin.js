@@ -302,9 +302,12 @@ function ativarArrastar(tb) {
     const alca = e.target.closest(".alca"); if (!alca) return;
     const linha = alca.closest("tr");
     e.preventDefault();
-    alca.setPointerCapture(e.pointerId);
     linha.classList.add("arrastando");
+    document.body.style.userSelect = "none";
+    /* o movimento é ouvido na página inteira: assim o arraste não se perde
+       quando a linha troca de lugar na tabela */
     const mover = (ev) => {
+      ev.preventDefault();
       const embaixo = document.elementFromPoint(ev.clientX, ev.clientY);
       const alvo = embaixo ? embaixo.closest("tr") : null;
       if (!alvo || alvo === linha || alvo.parentNode !== tb) return;
@@ -312,7 +315,8 @@ function ativarArrastar(tb) {
       tb.insertBefore(linha, ev.clientY > r.top + r.height / 2 ? alvo.nextSibling : alvo);
     };
     const soltar = async () => {
-      alca.removeEventListener("pointermove", mover); alca.removeEventListener("pointerup", soltar); alca.removeEventListener("pointercancel", soltar);
+      document.removeEventListener("pointermove", mover); document.removeEventListener("pointerup", soltar); document.removeEventListener("pointercancel", soltar);
+      document.body.style.userSelect = "";
       linha.classList.remove("arrastando");
       const ids = $$("tr[data-id]", tb).map((tr) => tr.dataset.id);
       const achar = (id) => videos.find((x) => String(x.id) === id);
@@ -328,7 +332,7 @@ function ativarArrastar(tb) {
       videos.sort((a, b) => num(a.ordem) - num(b.ordem));
       toast(resultados.every(Boolean) ? "Ordem salva. O site já mostra assim." : "Parte da ordem não foi salva.");
     };
-    alca.addEventListener("pointermove", mover); alca.addEventListener("pointerup", soltar); alca.addEventListener("pointercancel", soltar);
+    document.addEventListener("pointermove", mover, { passive: false }); document.addEventListener("pointerup", soltar); document.addEventListener("pointercancel", soltar);
   });
 }
 
