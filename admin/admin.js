@@ -18,7 +18,7 @@ const nomeNicho = (c) => (NICHOS.find((n) => n[0] === c) || [c, c || "sem nicho"
 const SITUACOES = [["lead", "Lead"], ["conversando", "Conversando"], ["cliente", "Cliente"], ["parada", "Parada"]];
 const FUNIL = ["Briefing", "Roteiro", "Aprovação Roteiro", "Gravação", "Edição", "Aprovado", "Entregue"];
 const TIPOS_CAL = [["gravar", "Gravar"], ["editar", "Editar"], ["postar", "Postar"]];
-const TITULOS = { portfolio: "Portfólio", marcas: "Marcas trabalhadas", abordagem: "Marcas para abordagem", calendario: "Calendário", campanhas: "Campanhas", checklist: "Checklist do portfólio", transcricoes: "Transcrições" };
+const TITULOS = { portfolio: "Portfólio", marcas: "Marcas trabalhadas", abordagem: "Marcas para abordagem", prospeccao: "Prospecção", calendario: "Calendário", campanhas: "Campanhas", checklist: "Checklist do portfólio", transcricoes: "Transcrições" };
 
 const ICONES = {
   mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -179,7 +179,7 @@ const tagExemplo = (item) => item && item.exemplo ? '<span class="etiqueta-exemp
 /* =====================================================================
    NAVEGAÇÃO
    ===================================================================== */
-const ABAS = { portfolio: renderPortfolio, marcas: (el) => renderMarcas(el, "trabalhadas"), abordagem: (el) => renderMarcas(el, "abordagem"), calendario: renderCalendario, campanhas: renderCampanhas, transcricoes: renderTranscricoes, checklist: renderChecklist };
+const ABAS = { portfolio: renderPortfolio, marcas: (el) => renderMarcas(el, "trabalhadas"), abordagem: (el) => renderMarcas(el, "abordagem"), prospeccao: renderProspeccao, calendario: renderCalendario, campanhas: renderCampanhas, transcricoes: renderTranscricoes, checklist: renderChecklist };
 let abaAtual = "portfolio";
 async function abrirAba(nome) {
   if (!ABAS[nome]) nome = "portfolio";
@@ -394,6 +394,42 @@ const temLista = () => temCampo("lista");
 /* em qual lista a marca está (antes do SQL das listas, todas contam como trabalhadas) */
 const listaDa = (m) => m.lista || (temLista() ? "abordagem" : "trabalhadas");
 
+/* ---------- seleção para a Prospecção (fica salva na coluna "selecionada") ---------- */
+const emailValido = (e) => /^[^\s@,;()"<>]+@[^\s@,;()"<>]+\.[^\s@,;()"<>]+$/.test(String(e || "").trim());
+const temSelecao = () => temCampo("selecionada");
+let visiveisMarcas = [];
+async function marcarSelecao(ids, valor) {
+  try {
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await db.from("marcas").update({ selecionada: valor }).in("id", ids.slice(i, i + 200));
+      if (error) throw error;
+    }
+    const conjunto = new Set(ids.map(String));
+    marcas.forEach((m) => { if (conjunto.has(String(m.id))) m.selecionada = valor; });
+    return true;
+  } catch (erro) {
+    toast("Não consegui salvar a seleção. Veja o aviso no topo.");
+    avisar("marcas", erro);
+    return false;
+  }
+}
+function desenharBarraSelecao() {
+  const barra = $("#barraSelecao"); if (!barra) return;
+  if (!temSelecao()) {
+    barra.innerHTML = '<span class="sel-dica">Para escolher marcas a dedo para a Prospecção, rode o arquivo <b>disparo.sql</b> no Supabase.</span>';
+    return;
+  }
+  const total = marcas.filter((m) => m.selecionada).length;
+  const aqui = marcas.filter((m) => m.selecionada && listaDa(m) === listaMarcas).length;
+  const podem = visiveisMarcas.filter((m) => emailValido(m.email)).length;
+  barra.innerHTML =
+    '<span class="sel-conta"><b>' + plural(total, "marca selecionada", "marcas selecionadas") + "</b>" +
+      (total && aqui !== total ? " (" + aqui + " nesta lista)" : "") + "</span>" +
+    '<button class="btn btn-mini" data-acao="todas"' + (podem ? "" : " disabled") + ">Selecionar as " + podem + " com e-mail deste filtro</button>" +
+    (total ? '<button class="btn btn-mini" data-acao="limpar">Limpar seleção</button>' : "") +
+    (total ? '<button class="btn btn-mini btn-ir-prosp" data-acao="ir">Ir para a Prospecção</button>' : "");
+}
+
 async function renderMarcas(el, lista) {
   listaMarcas = lista || "trabalhadas";
   const filtro = filtrosMarcas[listaMarcas];
@@ -410,7 +446,8 @@ async function renderMarcas(el, lista) {
       '<button class="btn" id="btnCsvMarcas">' + ICONES.baixar + "Baixar CSV</button>" +
       '<button class="btn btn-principal" id="btnNovaMarca">' + ICONES.mais + "Adicionar marca</button>" +
     "</div>" +
-    '<div class="tabela-caixa"><table><thead><tr><th>Marca</th><th>Trabalhos</th><th>Instagram</th><th>E-mail</th><th>Telefone</th><th>Situação</th><th>Observação</th><th>Último contato</th></tr></thead><tbody id="tbMarcas"></tbody></table></div>';
+    '<div class="barra-selecao" id="barraSelecao"></div>' +
+    '<div class="tabela-caixa"><table><thead><tr><th class="col-sel" title="Selecionar para a Prospecção"></th><th>Marca</th><th>Trabalhos</th><th>Instagram</th><th>E-mail</th><th>Telefone</th><th>Situação</th><th>Observação</th><th>Último contato</th></tr></thead><tbody id="tbMarcas"></tbody></table></div>';
   const daLista = () => marcas.filter((m) => listaDa(m) === listaMarcas);
   const passaFiltro = (m) => {
     const f = filtro.situacao;
@@ -426,14 +463,20 @@ async function renderMarcas(el, lista) {
       (!t || [m.nome, m.instagram, m.email].some((x) => String(x || "").toLowerCase().includes(t))));
     /* total ao lado do título, acompanhando a busca e o filtro */
     $("#tituloAba").textContent = TITULOS[abaAtual] + " · " + lista2.length;
+    visiveisMarcas = lista2;
+    desenharBarraSelecao();
     const vazio = listaMarcas === "abordagem" ? "Nenhuma marca para abordar ainda. Quem mandar o formulário do site aparece aqui como Lead." : "Sua lista de marcas trabalhadas ainda está vazia.";
+    const comSelecao = temSelecao();
     $("#tbMarcas").innerHTML = lista2.length === 0
-      ? '<tr><td colspan="8" class="vazio">' + (base.length ? "Nenhuma marca com esse filtro." : vazio) + "</td></tr>"
-      : lista2.map((m) => '<tr class="clicavel" data-id="' + m.id + '">' +
+      ? '<tr><td colspan="9" class="vazio">' + (base.length ? "Nenhuma marca com esse filtro." : vazio) + "</td></tr>"
+      : lista2.map((m) => '<tr class="clicavel' + (m.selecionada ? " selecionada" : "") + '" data-id="' + m.id + '">' +
+          '<td class="col-sel" data-fora>' + (comSelecao ? '<input type="checkbox" class="sel-marca" data-sel="' + m.id + '"' + (m.selecionada ? " checked" : "") +
+            (emailValido(m.email) ? ' title="Selecionar para a Prospecção"' : ' disabled title="Sem e-mail, não dá para selecionar"') + ">" : "") + "</td>" +
           "<td><b style=\"font-weight:500\">" + esc(m.nome) + "</b>" + tagExemplo(m) + "</td>" +
           '<td style="white-space:nowrap">' + celulaVezes(m.vezes) + "</td>" +
           "<td>" + (m.instagram ? '<a href="' + esc(linkInsta(m.instagram)) + '" target="_blank" rel="noopener" data-fora>' + esc(m.instagram) + "</a>" : "") + "</td>" +
-          "<td>" + (m.email ? '<a href="mailto:' + esc(m.email) + '" data-fora>' + esc(m.email) + "</a>" : "") + "</td>" +
+          "<td>" + (m.email ? '<a href="mailto:' + esc(m.email) + '" data-fora>' + esc(m.email) + "</a>" : "") +
+            (m.email_enviado_em ? '<small class="enviado-em">e-mail enviado em ' + dataCurta(m.email_enviado_em) + "</small>" : "") + "</td>" +
           "<td>" + (m.telefone ? '<span style="display:inline-flex;align-items:center;gap:4px">' + esc(m.telefone) + ' <a class="btn-icone" href="' + esc(linkWhats(m.telefone)) + '" target="_blank" rel="noopener" title="Abrir no WhatsApp" data-fora>' + ICONES.whats + "</a></span>" : "") + "</td>" +
           "<td>" + pilulaSituacao(m.situacao) + '</td><td><div class="texto-curto" title="' + esc(m.obs) + '">' + esc(m.obs) + "</div></td><td>" + dataCurta(m.ultimo_contato) + "</td></tr>").join("");
   };
@@ -441,6 +484,31 @@ async function renderMarcas(el, lista) {
   $("#buscaMarcas").addEventListener("input", (e) => { filtro.texto = e.target.value; desenhar(); });
   $("#filtroSituacao").addEventListener("change", (e) => { filtro.situacao = e.target.value; desenhar(); });
   $("#btnNovaMarca").addEventListener("click", () => formMarca(null));
+  $("#tbMarcas").addEventListener("change", async (e) => {
+    const caixa = e.target.closest("[data-sel]"); if (!caixa) return;
+    const id = Number(caixa.dataset.sel);
+    caixa.closest("tr").classList.toggle("selecionada", caixa.checked);
+    if (!(await marcarSelecao([id], caixa.checked))) { caixa.checked = !caixa.checked; caixa.closest("tr").classList.toggle("selecionada", caixa.checked); }
+    desenharBarraSelecao();
+  });
+  $("#barraSelecao").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-acao]"); if (!b) return;
+    if (b.dataset.acao === "ir") { abrirAba("prospeccao"); return; }
+    if (b.dataset.acao === "todas") {
+      const ids = visiveisMarcas.filter((m) => emailValido(m.email) && !m.selecionada).map((m) => m.id);
+      if (!ids.length) { toast("As marcas com e-mail deste filtro já estão selecionadas."); return; }
+      b.disabled = true;
+      if (await marcarSelecao(ids, true)) toast(plural(ids.length, "marca selecionada", "marcas selecionadas") + ".");
+    } else if (b.dataset.acao === "limpar") {
+      const ids = marcas.filter((m) => m.selecionada).map((m) => m.id);
+      if (!ids.length) return;
+      const fora = marcas.filter((m) => m.selecionada && listaDa(m) !== listaMarcas).length;
+      if (fora && !confirm("Isso também desmarca " + plural(fora, "marca", "marcas") + " da outra lista. Limpar tudo?")) return;
+      b.disabled = true;
+      if (await marcarSelecao(ids, false)) toast("Seleção limpa.");
+    }
+    desenhar();
+  });
   $("#tbMarcas").addEventListener("click", (e) => {
     if (e.target.closest("[data-fora]")) return;
     const tr = e.target.closest("tr[data-id]"); if (!tr) return;
