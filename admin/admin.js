@@ -303,7 +303,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && ab
    ===================================================================== */
 let videos = [];
 let filtroNichoVideos = "todos";
-const srcCapa = (c) => !c ? "" : /^https?:\/\//.test(c) ? c : "../" + c.replace(/^\.?\//, "");
+/* link de capa copiado do YouTube Studio (i9.ytimg.com...) expira: troca pela capa pública oficial */
+const capaPublica = (c) => { const m = String(c || "").match(/^https?:\/\/i\d+\.ytimg\.com\/vi\/([\w-]+)\//); return m ? "https://i.ytimg.com/vi/" + m[1] + "/oar2.jpg" : c; };
+const srcCapa = (c) => { c = capaPublica(c); return !c ? "" : /^https?:\/\//.test(c) ? c : "../" + c.replace(/^\.?\//, ""); };
 /* capa automática: com o campo Capa vazio, usa a imagem do próprio vídeo do YouTube */
 const capaYoutube = (link) => { const m = String(link || "").match(/(?:youtube\.com\/(?:shorts\/|watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,})/); return m ? "https://i.ytimg.com/vi/" + m[1] + "/oar2.jpg" : ""; };
 const capaDoVideo = (v) => v.capa ? srcCapa(v.capa) : capaYoutube(v.link);
@@ -465,7 +467,7 @@ function formVideo(v) {
       { n: "formato", r: "Formato", dica: "vídeo UGC 9:16" },
       { n: "destaque", r: "Destaque", dica: "+2,4M views no TikTok" },
       { n: "legenda", r: "Legenda (aparece embaixo do título)", inteiro: true },
-      { n: "capa", r: "Capa", inteiro: true, dica: "deixe vazio para usar a capa do YouTube" },
+      { n: "capa", r: "Capa", inteiro: true, dica: "deixe vazio para usar a capa oficial do YouTube" },
       { n: "ordem", r: "Ordem (menor aparece antes)", t: "number" },
       { n: "visivel", r: "Mostrar no site", t: "check" }
     ],

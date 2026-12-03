@@ -891,6 +891,9 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 /* bloco de imagem: usa a capa real se existir, senão o degradê com a legenda do formato */
 function bloco(classeFormato, cor, capa, legenda, alt) {
+  /* link de capa copiado do YouTube Studio (i9.ytimg.com...) expira: troca pela capa pública oficial */
+  const studio = String(capa || "").match(/^https?:\/\/i\d+\.ytimg\.com\/vi\/([\w-]+)\//);
+  if (studio) capa = "https://i.ytimg.com/vi/" + studio[1] + "/oar2.jpg";
   /* capa do YouTube: se a versão vertical (oar2) não existir, usa a padrão (hqdefault) */
   const reserva = /ytimg\.com\/vi\/[^/]+\/oar2\.jpg/.test(capa || "") ? ` onerror="this.onerror=null;this.src=this.src.replace('oar2','hqdefault')"` : "";
   const img = capa ? `<img src="${esc(capa)}" alt="${esc(alt)}" loading="lazy"${reserva}>` : "";
