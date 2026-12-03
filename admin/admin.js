@@ -406,6 +406,7 @@ async function renderMarcas(el, lista) {
       '<select class="filtro" id="filtroSituacao"><option value="">Todas as situações</option>' +
         [["sem", "Sem situação"], ...SITUACOES, ["recorrentes", "Só recorrentes"]].map((s) => '<option value="' + s[0] + '"' + (filtro.situacao === s[0] ? " selected" : "") + ">" + s[1] + "</option>").join("") + "</select>" +
       '<span class="espaco"></span>' +
+      '<button class="btn" id="btnImportar"><svg viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg>Importar planilha</button><input type="file" id="arquivoPlanilha" accept=".csv,.xlsx,.xls,text/csv" hidden>' +
       '<button class="btn" id="btnCsvMarcas">' + ICONES.baixar + "Baixar CSV</button>" +
       '<button class="btn btn-principal" id="btnNovaMarca">' + ICONES.mais + "Adicionar marca</button>" +
     "</div>" +
@@ -445,9 +446,221 @@ async function renderMarcas(el, lista) {
     const tr = e.target.closest("tr[data-id]"); if (!tr) return;
     formMarca(marcas.find((m) => String(m.id) === tr.dataset.id));
   });
+  $("#btnImportar").addEventListener("click", () => $("#arquivoPlanilha").click());
+  $("#arquivoPlanilha").addEventListener("change", async (e) => { const arq = e.target.files[0]; e.target.value = ""; if (arq) abrirImportacao(arq); });
   $("#btnCsvMarcas").addEventListener("click", () => baixarCSV("marcas-" + listaMarcas + "-" + HOJE + ".csv",
     ["Marca", "Trabalhos", "Instagram", "E-mail", "Telefone", "Situação", "Observação", "Último contato"],
     daLista().map((m) => [m.nome, num(m.vezes) || "", m.instagram, m.email, m.telefone, m.situacao ? (SITUACOES.find((s) => s[0] === m.situacao) || ["", m.situacao])[1] : "", m.obs, dataCurta(m.ultimo_contato)])));
+}
+
+/* =====================================================================
+   IMPORTAR PLANILHA (CSV) PARA A BASE DE MARCAS
+   ===================================================================== */
+const CAMPOS_IMPORT = [["", "Não importar"], ["nome", "Marca"], ["instagram", "Instagram"], ["email", "E-mail"], ["telefone", "Telefone"], ["situacao", "Situação"], ["obs", "Observação"], ["ultimo_contato", "Último contato"], ["vezes", "Quantas vezes trabalhei"]];
+const semAcento = (s) => String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+/* adivinha o que é cada coluna pelo nome do cabeçalho */
+function adivinharCampo(cabecalho) {
+  const c = semAcento(cabecalho);
+  if (!c) return "obs";
+  if (/e-?mail/.test(c)) return "email";
+  if (/insta|arroba|^@|perfil/.test(c)) return "instagram";
+  if (/^data|ultimo contato|data do contato|quando|enviad/.test(c)) return "ultimo_contato";
+  if (/telefone|whats|zap|celular|fone|numero|tel\b|outro contato|^contato$/.test(c)) return "telefone";
+  if (/situacao|status|etapa|fase/.test(c)) return "situacao";
+  if (/vezes|trabalhos|recorren/.test(c)) return "vezes";
+  if (/^(marca|empresa|nome|brand|cliente|razao|loja|lead)/.test(c)) return "nome";
+  /* o resto (seguidores, categoria, o que vende, links...) vai para a observação, para não perder nada */
+  return "obs";
+}
+
+/* lê o arquivo aceitando o jeito que o Excel e o Google Planilhas salvam (com ou sem acento quebrado) */
+async function lerTextoArquivo(arquivo) {
+  const buf = await arquivo.arrayBuffer();
+  let texto;
+  try { texto = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+  catch (erro) { texto = new TextDecoder("windows-1252").decode(buf); }
+  return texto.replace(/^﻿/, "");
+}
+
+/* separa o CSV em linhas e colunas (aceita ponto e vírgula, vírgula ou tab, e textos entre aspas) */
+function lerCSV(texto) {
+  const primeira = texto.split(/\r?\n/)[0] || "";
+  const conta = (ch) => primeira.split(ch).length - 1;
+  const sep = [";", ",", "\t"].sort((a, b) => conta(b) - conta(a))[0];
+  const linhas = []; let linha = [], campo = "", aspas = false;
+  for (let i = 0; i < texto.length; i++) {
+    const ch = texto[i];
+    if (aspas) {
+      if (ch === '"') { if (texto[i + 1] === '"') { campo += '"'; i++; } else aspas = false; }
+      else campo += ch;
+    } else if (ch === '"') aspas = true;
+    else if (ch === sep) { linha.push(campo); campo = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && texto[i + 1] === "\n") i++;
+      linha.push(campo); campo = "";
+      if (linha.some((c) => c.trim() !== "")) linhas.push(linha);
+      linha = [];
+    } else campo += ch;
+  }
+  linha.push(campo);
+  if (linha.some((c) => c.trim() !== "")) linhas.push(linha);
+  return linhas;
+}
+
+function situacaoDaPlanilha(v) {
+  const s = semAcento(v);
+  if (!s) return null;
+  if (/lead|novo|prospec|abord|a contatar|contatar/.test(s)) return "lead";
+  if (/contatad/.test(s)) return "conversando";
+  if (/convers|negoci|proposta|aguard|respond/.test(s)) return "conversando";
+  if (/client|fech|aprov|ativo/.test(s)) return "cliente";
+  if (/parad|perd|sem resp|recus|nao|cancel/.test(s)) return "parada";
+  return null;
+}
+function dataDaPlanilha(v) {
+  const s = String(v || "").trim();
+  let m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+  if (m) { let a = Number(m[3]); if (a < 100) a += 2000; const d = new Date(a, Number(m[2]) - 1, Number(m[1])); return isNaN(d) ? null : isoLocal(d); }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+  return null;
+}
+
+/* lê planilhas do Excel (.xlsx) com a biblioteca SheetJS, carregada só quando precisa */
+function carregarSheetJS() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((ok, falha) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    s.onload = () => ok(window.XLSX);
+    s.onerror = () => falha(new Error("Não consegui carregar o leitor de Excel."));
+    document.head.appendChild(s);
+  });
+}
+const celulaTexto = (v) => v instanceof Date ? isoLocal(v) : String(v == null ? "" : v);
+async function lerPlanilha(arquivo) {
+  if (/\.xlsx?$/i.test(arquivo.name)) {
+    const XLSX = await carregarSheetJS();
+    const wb = XLSX.read(await arquivo.arrayBuffer(), { type: "array", cellDates: true });
+    return wb.SheetNames.map((nome) => ({
+      nome: nome,
+      linhas: XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, raw: true, defval: "" })
+        .map((l) => l.map(celulaTexto)).filter((l) => l.some((c) => c.trim() !== ""))
+    })).filter((t) => t.linhas.length);
+  }
+  return [{ nome: arquivo.name, linhas: lerCSV(await lerTextoArquivo(arquivo)) }];
+}
+
+/* tira o e-mail, o telefone e o @ de dentro de textos misturados */
+const achaEmail = (v) => { const m = String(v).match(/[\w.+-]+@[\w-]+\.[\w.-]+/); return m ? m[0].toLowerCase() : ""; };
+const achaTelefone = (v) => { const m = String(v).match(/\+?\d[\d\s().-]{7,}\d/); return m ? m[0].replace(/[^\d+]/g, "") : ""; };
+const arrobaDoInsta = (v) => { const m = String(v).match(/instagram\.com\/([\w.]+)/i); return m ? "@" + m[1] : String(v).trim(); };
+
+async function abrirImportacao(arquivo) {
+  let tabelas;
+  try { tabelas = await lerPlanilha(arquivo); }
+  catch (erro) { toast("Não consegui ler esse arquivo. Tente salvar a planilha como CSV ou Excel (.xlsx)."); return; }
+  tabelas = tabelas.filter((t) => t.linhas.length >= 2);
+  if (!tabelas.length) { toast("A planilha está vazia ou só tem o cabeçalho."); return; }
+  const existentes = new Set();
+  marcas.forEach((m) => { if (m.nome) existentes.add("n:" + semAcento(m.nome).replace(/^@/, "")); if (m.email) existentes.add("e:" + semAcento(m.email)); if (m.instagram) existentes.add("i:" + semAcento(arrobaDoInsta(m.instagram)).replace(/^@/, "")); });
+  let tabelaAtual = 0;
+  let prontas = [];
+
+  const desenhar = () => {
+    const linhas = tabelas[tabelaAtual].linhas;
+    const cab = linhas[0].map((c) => String(c).trim());
+    const dados = linhas.slice(1);
+    const mapa = cab.map(adivinharCampo);
+    if (!mapa.includes("nome")) mapa[0] = "nome";
+    const exemplo = (i) => { const l = dados.find((d) => String(d[i] || "").trim()); return l ? String(l[i]).trim() : ""; };
+    abrirJanela("Importar planilha",
+      '<p style="margin:0 0 10px;color:var(--tinta-suave);font-size:13px">' + esc(arquivo.name) + " · " + plural(dados.length, "linha encontrada", "linhas encontradas") + ". Confira o que é cada coluna:</p>" +
+      (tabelas.length > 1 ? '<div class="form-grade" style="margin-bottom:10px"><div><label for="impAba">Aba da planilha</label><select id="impAba">' + tabelas.map((t, i) => '<option value="' + i + '"' + (i === tabelaAtual ? " selected" : "") + ">" + esc(t.nome) + " (" + (t.linhas.length - 1) + ")</option>").join("") + "</select></div></div>" : "") +
+      '<div class="tabela-caixa" style="margin-bottom:12px"><table><thead><tr><th>Coluna da planilha</th><th>Vai para</th><th>Exemplo</th></tr></thead><tbody>' +
+        cab.map((c, i) => "<tr><td>" + esc(c || "(sem nome)") + '</td><td><select class="filtro" data-col="' + i + '">' + CAMPOS_IMPORT.map((o) => '<option value="' + o[0] + '"' + (mapa[i] === o[0] ? " selected" : "") + ">" + o[1] + "</option>").join("") + '</select></td><td><div class="texto-curto" style="max-width:220px" title="' + esc(exemplo(i)) + '">' + esc(exemplo(i)) + "</div></td></tr>").join("") +
+      "</tbody></table></div>" +
+      '<div class="form-grade" style="margin-bottom:12px">' +
+        '<div><label for="impLista">Colocar em</label><select id="impLista">' + LISTAS.map((l) => '<option value="' + l[0] + '"' + (l[0] === listaMarcas ? " selected" : "") + ">" + (l[0] === "abordagem" ? "Marcas para abordagem" : "Marcas trabalhadas") + "</option>").join("") + "</select></div>" +
+        '<div><label class="check" style="margin-top:22px"><input type="checkbox" id="impPular" checked> Pular marcas que já estão no painel</label></div>' +
+      "</div>" +
+      '<div id="impResumo"></div>' +
+      '<div class="form-rodape"><span class="espaco"></span><button class="btn" id="impCancelar">Cancelar</button><button class="btn btn-principal" id="impConfirmar">Importar</button></div>', true);
+
+    const montar = () => {
+      const sel = $$("#janelaCorpo select[data-col]").map((s) => s.value);
+      const pular = $("#impPular").checked;
+      const vistos = new Set();
+      let jaExiste = 0, semNome = 0, repetidas = 0;
+      prontas = [];
+      dados.forEach((linha) => {
+        const m = { obs: [] };
+        sel.forEach((campo, i) => {
+          const v = String(linha[i] == null ? "" : linha[i]).trim();
+          if (!campo || !v) return;
+          const rotulo = cab[i] || "Info";
+          if (campo === "obs") m.obs.push(/observ|^obs|nota|coment/i.test(semAcento(rotulo)) ? v : rotulo + ": " + v);
+          else if (campo === "situacao") { const s = situacaoDaPlanilha(v); if (s) m.situacao = s; else m.obs.push(rotulo + ": " + v); }
+          else if (campo === "ultimo_contato") { const d = dataDaPlanilha(v); if (d) m.ultimo_contato = d; else m.obs.push(rotulo + ": " + v); }
+          else if (campo === "vezes") { const n = parseInt(v, 10); if (n > 0) m.vezes = n; }
+          else if (campo === "email") { const e = achaEmail(v); if (e && !m.email) m.email = e; if (!e || v.toLowerCase() !== e) m.obs.push(rotulo + ": " + v); }
+          else if (campo === "telefone") { const t = achaTelefone(v); if (t && !m.telefone) m.telefone = t; if (!t || v.replace(/[^\d+]/g, "") !== t) m.obs.push(rotulo + ": " + v); }
+          else if (campo === "instagram") { if (!m.instagram) m.instagram = arrobaDoInsta(v); }
+          else if (campo === "nome") { if (!m.nome) m.nome = v; }
+        });
+        if (!m.nome) m.nome = m.instagram ? m.instagram : (m.email || "");
+        if (!m.nome) { semNome++; return; }
+        const chaves = ["n:" + semAcento(m.nome).replace(/^@/, "")];
+        if (m.email) chaves.push("e:" + semAcento(m.email));
+        if (m.instagram) chaves.push("i:" + semAcento(m.instagram).replace(/^@/, ""));
+        if (chaves.some((k) => vistos.has(k))) { repetidas++; return; }
+        chaves.forEach((k) => vistos.add(k));
+        if (pular && chaves.some((k) => existentes.has(k))) { jaExiste++; return; }
+        m.obs = m.obs.join(" · ") || null;
+        prontas.push(m);
+      });
+      $("#impResumo").innerHTML =
+        '<p style="margin:0 0 8px;font-size:13px"><b style="font-weight:600">' + plural(prontas.length, "marca nova vai entrar", "marcas novas vão entrar") + "</b>" +
+          (jaExiste ? " · " + plural(jaExiste, "já está no painel", "já estão no painel") + " (pulada" + (jaExiste > 1 ? "s" : "") + ")" : "") +
+          (repetidas ? " · " + plural(repetidas, "repetida na planilha", "repetidas na planilha") : "") +
+          (semNome ? " · " + plural(semNome, "linha sem nome", "linhas sem nome") + " (ignorada" + (semNome > 1 ? "s" : "") + ")" : "") + "</p>" +
+        (prontas.length ? '<div class="tabela-caixa"><table><thead><tr><th>Marca</th><th>Instagram</th><th>E-mail</th><th>Telefone</th><th>Situação</th><th>Observação</th></tr></thead><tbody>' +
+          prontas.slice(0, 5).map((m) => "<tr><td>" + esc(m.nome) + "</td><td>" + esc(m.instagram) + "</td><td>" + esc(m.email) + "</td><td>" + esc(m.telefone) + "</td><td>" + pilulaSituacao(m.situacao) + '</td><td><div class="texto-curto" style="max-width:220px" title="' + esc(m.obs) + '">' + esc(m.obs) + "</div></td></tr>").join("") +
+          "</tbody></table></div>" + (prontas.length > 5 ? '<p style="font-size:12px;color:var(--tinta-suave);margin:6px 0 0">Mostrando as 5 primeiras de ' + prontas.length + ".</p>" : "") : "");
+      $("#impConfirmar").textContent = prontas.length ? "Importar " + plural(prontas.length, "marca", "marcas") : "Nada para importar";
+      $("#impConfirmar").disabled = !prontas.length;
+    };
+    montar();
+    $("#janelaCorpo").addEventListener("change", (e) => {
+      if (e.target.id === "impAba") { tabelaAtual = Number(e.target.value); desenhar(); return; }
+      montar();
+    });
+    $("#impCancelar").addEventListener("click", fecharJanela);
+    $("#impConfirmar").addEventListener("click", async () => {
+      const lista = $("#impLista").value;
+      const botao = $("#impConfirmar"); botao.disabled = true; botao.textContent = "Importando...";
+      const registros = prontas.map((m) => {
+        const r = { nome: m.nome, instagram: m.instagram || null, email: m.email || null, telefone: m.telefone || null, situacao: m.situacao || null, obs: m.obs, ultimo_contato: m.ultimo_contato || null, origem: "planilha" };
+        if (temVezes()) r.vezes = m.vezes || null;
+        if (temLista()) r.lista = lista;
+        return r;
+      });
+      let ok = 0;
+      for (let i = 0; i < registros.length; i += 200) {
+        const lote = registros.slice(i, i + 200);
+        try {
+          const { error } = await db.from("marcas").insert(lote);
+          if (error) throw error;
+          ok += lote.length;
+        } catch (erro) { avisar("marcas", erro); break; }
+      }
+      fecharJanela();
+      toast(ok === registros.length ? plural(ok, "marca importada", "marcas importadas") + " com sucesso" : "Importei " + ok + " de " + registros.length + ". Veja o aviso no topo.");
+      if (lista !== listaMarcas && ok) abrirAba(lista === "abordagem" ? "abordagem" : "marcas"); else recarregar();
+    });
+  };
+  desenhar();
 }
 
 function formMarca(m) {
