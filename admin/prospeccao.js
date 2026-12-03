@@ -127,6 +127,7 @@ async function carregarProsp() {
   prosp.marcas = (ms || []).filter((m) => !m.exemplo);
   const tem = (campo) => !prosp.marcas.length || prosp.marcas.some((m) => Object.prototype.hasOwnProperty.call(m, campo));
   prosp.temSel = tem("selecionada");
+  prosp.temFav = tem("favorita");
   prosp.temLista = tem("lista");
   prosp.temEnviadoEm = tem("email_enviado_em");
   prosp.envios = envs;
@@ -161,6 +162,7 @@ const ROTULOS_SITUACAO = { lead: "Só os leads", conversando: "Só quem está co
 const listaDaProsp = (m) => m.lista || "abordagem";
 function marcasDaOpcao(v) {
   if (v === "selecionadas") return prosp.marcas.filter((m) => m.selecionada);
+  if (v === "favoritas") return prosp.marcas.filter((m) => m.favorita);
   if (v === "todas") return prosp.marcas.slice();
   if (v.startsWith("lista:")) return prosp.marcas.filter((m) => listaDaProsp(m) === v.slice(6));
   if (v.startsWith("sit:")) return prosp.marcas.filter((m) => (m.situacao || "") === v.slice(4));
@@ -170,6 +172,7 @@ function opcoesProsp() {
   const contaEmail = (v) => marcasDaOpcao(v).filter((m) => emailValido(m.email)).length;
   const op = [];
   if (prosp.temSel) op.push(["selecionadas", "Só as marcas que eu selecionei (" + prosp.marcas.filter((m) => m.selecionada).length + ")"]);
+  if (prosp.temFav) op.push(["favoritas", "Só as favoritas (" + contaEmail("favoritas") + ")"]);
   op.push(["teste", "Só pra mim (teste)"]);
   op.push(["todas", "Todas as marcas que têm e-mail (" + contaEmail("todas") + ")"]);
   if (prosp.temLista) {
@@ -323,6 +326,11 @@ function contaProsp() {
   const v = prosp.m.opcao;
   if (v === "teste") { caixa.innerHTML = '<div class="prosp-conta-num"><strong>1</strong><span>só você, em ' + esc(DONA) + "</span></div>"; return; }
   const d = destinatariosDa(v);
+  if (v === "favoritas" && !d.base.length) {
+    caixa.innerHTML = '<div class="prosp-alerta">Você ainda não favoritou nenhuma marca. Clique na estrelinha das marcas em Marcas para abordagem e volte aqui.' +
+      '<div class="prosp-alerta-botoes"><button type="button" class="btn btn-mini" data-ir="abordagem">Ir para Marcas para abordagem</button></div></div>';
+    return;
+  }
   if (v === "selecionadas" && !d.base.length) {
     caixa.innerHTML = '<div class="prosp-alerta">Você ainda não selecionou nenhuma marca. Marque as caixinhas na aba Marcas e volte aqui.' +
       '<div class="prosp-alerta-botoes"><button type="button" class="btn btn-mini" data-ir="abordagem">Ir para Marcas para abordagem</button><button type="button" class="btn btn-mini" data-ir="marcas">Marcas trabalhadas</button></div></div>';
@@ -435,9 +443,12 @@ function semSairOk() {
   return confirm("O seu HTML está sem o rodapé do SAIR (a frase dizendo que é só responder SAIR para não receber mais). É importante ter. Enviar mesmo assim?");
 }
 function semSelecao(d) {
-  if (prosp.m.opcao !== "selecionadas" || d.base.length) return false;
-  abrirJanela("Nenhuma marca selecionada",
-    '<p>A opção escolhida é <b>só as marcas que eu selecionei</b>, mas nenhuma marca está selecionada. Vá para a aba Marcas, marque as caixinhas e volte aqui.</p>' +
+  const v = prosp.m.opcao;
+  if ((v !== "selecionadas" && v !== "favoritas") || d.base.length) return false;
+  const fav = v === "favoritas";
+  abrirJanela(fav ? "Nenhuma marca favorita" : "Nenhuma marca selecionada",
+    (fav ? "<p>A opção escolhida é <b>só as favoritas</b>, mas nenhuma marca tem estrela. Vá para Marcas para abordagem, clique na estrelinha das marcas e volte aqui.</p>"
+      : '<p>A opção escolhida é <b>só as marcas que eu selecionei</b>, mas nenhuma marca está selecionada. Vá para a aba Marcas, marque as caixinhas e volte aqui.</p>') +
     '<div class="form-rodape"><span class="espaco"></span><button class="btn" id="jCancelar">Fechar</button><button class="btn btn-principal" id="jIr">Ir para Marcas para abordagem</button></div>');
   $("#jCancelar").addEventListener("click", fecharJanela);
   $("#jIr").addEventListener("click", () => { fecharJanela(); abrirAba("abordagem"); });

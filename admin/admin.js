@@ -397,6 +397,7 @@ const listaDa = (m) => m.lista || (temLista() ? "abordagem" : "trabalhadas");
 /* ---------- seleção para a Prospecção (fica salva na coluna "selecionada") ---------- */
 const emailValido = (e) => /^[^\s@,;()"<>]+@[^\s@,;()"<>]+\.[^\s@,;()"<>]+$/.test(String(e || "").trim());
 const temSelecao = () => temCampo("selecionada");
+const temFavorita = () => temCampo("favorita");
 let visiveisMarcas = [];
 async function marcarSelecao(ids, valor) {
   try {
@@ -436,6 +437,10 @@ async function renderMarcas(el, lista) {
   el.innerHTML = '<p class="vazio">Carregando...</p>';
   marcas = (await consulta("marcas", (q) => q.select("*").order("criado_em", { ascending: false }))) || [];
   if (listaMarcas === "abordagem" && marcas.length && !temLista()) avisar("marcas", { code: "42703", message: "column lista" });
+  if (listaMarcas === "abordagem" && marcas.length && !temFavorita()) {
+    const texto = "Para favoritar marcas e fixar no topo, rode no Supabase a linha nova do <b>banco.sql</b> (bloco 17, coluna favorita).";
+    if (!avisosMostrados.has(texto)) { avisosMostrados.add(texto); const d = document.createElement("div"); d.className = "aviso"; d.innerHTML = texto; $("#avisos").appendChild(d); }
+  }
   el.innerHTML =
     '<div class="barra-acoes">' +
       '<input class="campo-busca" id="buscaMarcas" type="search" placeholder="Buscar por nome, @ ou e-mail" value="' + esc(filtro.texto) + '">' +
@@ -461,6 +466,9 @@ async function renderMarcas(el, lista) {
     const base = daLista();
     const lista2 = base.filter((m) => passaFiltro(m) &&
       (!t || [m.nome, m.instagram, m.email].some((x) => String(x || "").toLowerCase().includes(t))));
+    /* favoritas fixadas no topo (só em Marcas para abordagem) */
+    const comFavorita = listaMarcas === "abordagem" && temFavorita();
+    if (comFavorita) lista2.sort((a, b) => (b.favorita ? 1 : 0) - (a.favorita ? 1 : 0));
     /* total ao lado do título, acompanhando a busca e o filtro */
     $("#tituloAba").textContent = TITULOS[abaAtual] + " · " + lista2.length;
     visiveisMarcas = lista2;
@@ -469,8 +477,10 @@ async function renderMarcas(el, lista) {
     const comSelecao = temSelecao();
     $("#tbMarcas").innerHTML = lista2.length === 0
       ? '<tr><td colspan="9" class="vazio">' + (base.length ? "Nenhuma marca com esse filtro." : vazio) + "</td></tr>"
-      : lista2.map((m) => '<tr class="clicavel' + (m.selecionada ? " selecionada" : "") + '" data-id="' + m.id + '">' +
-          '<td class="col-sel" data-fora>' + (comSelecao ? '<input type="checkbox" class="sel-marca" data-sel="' + m.id + '"' + (m.selecionada ? " checked" : "") +
+      : lista2.map((m) => '<tr class="clicavel' + (m.selecionada ? " selecionada" : "") + (comFavorita && m.favorita ? " favorita" : "") + '" data-id="' + m.id + '">' +
+          '<td class="col-sel' + (comFavorita ? " com-estrela" : "") + '" data-fora>' +
+            (comFavorita ? '<button type="button" class="estrela' + (m.favorita ? " ligada" : "") + '" data-fav="' + m.id + '" title="' + (m.favorita ? "Tirar dos favoritos" : "Favoritar e fixar no topo") + '">' + ICONES.estrela + "</button>" : "") +
+            (comSelecao ? '<input type="checkbox" class="sel-marca" data-sel="' + m.id + '"' + (m.selecionada ? " checked" : "") +
             (emailValido(m.email) ? ' title="Selecionar para a Prospecção"' : ' disabled title="Sem e-mail, não dá para selecionar"') + ">" : "") + "</td>" +
           "<td><b style=\"font-weight:500\">" + esc(m.nome) + "</b>" + tagExemplo(m) + "</td>" +
           '<td style="white-space:nowrap">' + celulaVezes(m.vezes) + "</td>" +
@@ -509,7 +519,16 @@ async function renderMarcas(el, lista) {
     }
     desenhar();
   });
-  $("#tbMarcas").addEventListener("click", (e) => {
+  $("#tbMarcas").addEventListener("click", async (e) => {
+    const fav = e.target.closest("[data-fav]");
+    if (fav) {
+      const m = marcas.find((x) => String(x.id) === fav.dataset.fav); if (!m) return;
+      fav.disabled = true;
+      const novo = !m.favorita;
+      if (await gravar("marcas", { favorita: novo }, m.id)) { m.favorita = novo; toast(novo ? m.nome + " fixada no topo." : m.nome + " saiu dos favoritos."); }
+      desenhar();
+      return;
+    }
     if (e.target.closest("[data-fora]")) return;
     const tr = e.target.closest("tr[data-id]"); if (!tr) return;
     formMarca(marcas.find((m) => String(m.id) === tr.dataset.id));

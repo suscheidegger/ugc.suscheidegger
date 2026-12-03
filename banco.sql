@@ -348,3 +348,9 @@ grant select, insert, update, delete on public.transcricoes to authenticated;
 -- ---------------------------------------------------------------------
 alter table public.marcas add column if not exists lista text default 'abordagem';
 -- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
+
+-- ---------------------------------------------------------------------
+-- 17. FAVORITAS (estrelinha em Marcas para abordagem)
+-- As favoritas ficam fixas no topo e viram uma opção na Prospecção.
+-- ---------------------------------------------------------------------
+alter table public.marcas add column if not exists favorita boolean default false;
