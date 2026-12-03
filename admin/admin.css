@@ -236,3 +236,17 @@ textarea.roteiro{width:100%;min-height:180px;border:1px solid var(--borda);borde
   .cal-item{font-size:10px;padding:1px 4px}
   .cal-semana{font-size:11px}
 }
+
+/* ===== TRANSCRIÇÕES ===== */
+.transc-grade{display:grid;grid-template-columns:280px 1fr;gap:16px;align-items:start}
+.transc-lista ul{list-style:none;margin:0;padding:0;max-height:70vh;overflow:auto}
+.transc-lista li button{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:10px;cursor:pointer}
+.transc-lista li button:hover{background:rgba(58,42,31,.05)}
+.transc-lista li button.ativo{background:var(--terra-suave)}
+.transc-lista li b{display:block;font-weight:500;font-size:13px}
+.transc-lista li small{color:var(--tinta-suave);font-size:12px}
+.transc-player{display:flex;flex-direction:column;align-items:center;gap:6px}
+.transc-player iframe{width:min(340px,100%);aspect-ratio:9/16;max-height:620px;border:0;border-radius:12px;background:#efe4d3}
+.abrir-fora-adm{font-size:12px}
+.transc-roteiro{min-height:240px !important}
+@media (max-width:900px){ .transc-grade{grid-template-columns:1fr} .transc-lista ul{max-height:none} }

@@ -317,4 +317,26 @@ alter table public.campanhas add column if not exists rastreio text;
 -- ---------------------------------------------------------------------
 alter table public.marcas add column if not exists vezes integer;
 alter table public.marcas alter column situacao drop default;
+
+
+-- ---------------------------------------------------------------------
+-- 15. TRANSCRIÇÕES (acrescentado depois)
+-- Vídeos de referência que você gosta (YouTube, Instagram, TikTok),
+-- com o roteiro transcrito e as suas observações. Só você lê e escreve.
+-- ---------------------------------------------------------------------
+create table if not exists public.transcricoes (
+  id             bigint generated always as identity primary key,
+  titulo         text,
+  link           text,
+  plataforma     text,
+  roteiro        text,
+  obs            text,
+  criado_em      timestamptz default now(),
+  atualizado_em  timestamptz default now()
+);
+alter table public.transcricoes enable row level security;
+drop policy if exists "dona faz tudo" on public.transcricoes;
+create policy "dona faz tudo" on public.transcricoes
+  for all to authenticated using (public.e_a_dona()) with check (public.e_a_dona());
+grant select, insert, update, delete on public.transcricoes to authenticated;
 -- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.

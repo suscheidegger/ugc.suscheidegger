@@ -18,7 +18,7 @@ const nomeNicho = (c) => (NICHOS.find((n) => n[0] === c) || [c, c || "sem nicho"
 const SITUACOES = [["lead", "Lead"], ["conversando", "Conversando"], ["cliente", "Cliente"], ["parada", "Parada"]];
 const FUNIL = ["Briefing", "Roteiro", "Aprovação Roteiro", "Gravação", "Edição", "Aprovado", "Entregue"];
 const TIPOS_CAL = [["gravar", "Gravar"], ["editar", "Editar"], ["postar", "Postar"]];
-const TITULOS = { portfolio: "Portfólio", marcas: "Marcas", calendario: "Calendário", campanhas: "Campanhas", checklist: "Checklist do portfólio" };
+const TITULOS = { portfolio: "Portfólio", marcas: "Marcas", calendario: "Calendário", campanhas: "Campanhas", checklist: "Checklist do portfólio", transcricoes: "Transcrições" };
 
 const ICONES = {
   mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -179,7 +179,7 @@ const tagExemplo = (item) => item && item.exemplo ? '<span class="etiqueta-exemp
 /* =====================================================================
    NAVEGAÇÃO
    ===================================================================== */
-const ABAS = { portfolio: renderPortfolio, marcas: renderMarcas, calendario: renderCalendario, campanhas: renderCampanhas, checklist: renderChecklist };
+const ABAS = { portfolio: renderPortfolio, marcas: renderMarcas, calendario: renderCalendario, campanhas: renderCampanhas, transcricoes: renderTranscricoes, checklist: renderChecklist };
 let abaAtual = "portfolio";
 async function abrirAba(nome) {
   if (!ABAS[nome]) nome = "portfolio";
@@ -815,6 +815,123 @@ function desenharSub() {
     $("#btnLimparRev").addEventListener("click", () => { revisaoMarcada.clear(); try { localStorage.removeItem("roteiroEmRevisao"); } catch (erro) {} desenharSub(); });
     el.addEventListener("change", (e) => { const cx = e.target.closest("[data-rev]"); if (!cx) return; if (cx.checked) revisaoMarcada.add(cx.dataset.rev); else revisaoMarcada.delete(cx.dataset.rev); desenharSub(); });
   }
+}
+
+/* =====================================================================
+   6. TRANSCRIÇÕES (vídeos de referência com roteiro e observações)
+   ===================================================================== */
+let transcricoes = [];
+let transcAtual = null; /* id da transcrição aberta, ou "nova" */
+let buscaTransc = "";
+
+function redeDoLink(link) {
+  const l = String(link || "");
+  if (/tiktok/i.test(l)) return "TikTok";
+  if (/instagram/i.test(l)) return "Instagram";
+  if (/youtu/i.test(l)) return "YouTube";
+  return l ? "Outro" : "";
+}
+/* transforma o link no player oficial da rede, para assistir dentro do painel */
+function playerDoLink(link) {
+  const l = String(link || "");
+  const tiktok = l.match(/tiktok\.com\/.*video\/(\d+)/);
+  if (tiktok) return "https://www.tiktok.com/embed/v2/" + tiktok[1];
+  const insta = l.match(/instagram\.com\/(?:[^/]+\/)?(?:reel|reels|p)\/([^/?#]+)/);
+  if (insta) return "https://www.instagram.com/reel/" + insta[1] + "/embed/";
+  const yt = l.match(/(?:youtube\.com\/(?:shorts\/|watch\?v=|embed\/)|youtu\.be\/)([\w-]{6,})/);
+  if (yt) return "https://www.youtube.com/embed/" + yt[1] + "?rel=0";
+  return null;
+}
+
+async function renderTranscricoes(el) {
+  el.innerHTML = '<p class="vazio">Carregando...</p>';
+  const lista = await consulta("transcricoes", (q) => q.select("*").order("atualizado_em", { ascending: false }));
+  if (lista === null) {
+    el.innerHTML = '<p class="vazio">A tabela de transcrições ainda não existe. Rode o pedacinho de SQL das transcrições no Supabase e recarregue.</p>';
+    return;
+  }
+  transcricoes = lista;
+  if (transcAtual !== "nova" && !transcricoes.some((t) => String(t.id) === String(transcAtual))) transcAtual = transcricoes.length ? transcricoes[0].id : "nova";
+  el.innerHTML =
+    '<div class="transc-grade">' +
+      '<aside class="cartao transc-lista">' +
+        '<button class="btn btn-principal" id="btnNovaTransc" style="width:100%;justify-content:center">' + ICONES.mais + "Nova transcrição</button>" +
+        '<input class="campo-busca" id="buscaTransc" type="search" placeholder="Buscar no título ou no roteiro" value="' + esc(buscaTransc) + '" style="width:100%;min-width:0;margin:10px 0">' +
+        '<ul id="listaTransc"></ul>' +
+      "</aside>" +
+      '<section class="cartao transc-editor" id="editorTransc"></section>' +
+    "</div>";
+  const desenharLista = () => {
+    const t = buscaTransc.toLowerCase();
+    const itens = transcricoes.filter((x) => !t || [x.titulo, x.roteiro, x.obs].some((c) => String(c || "").toLowerCase().includes(t)));
+    $("#listaTransc").innerHTML = itens.length === 0
+      ? '<li class="vazio">' + (transcricoes.length ? "Nada encontrado." : "Nenhuma transcrição salva ainda.") + "</li>"
+      : itens.map((x) => '<li><button type="button" data-transc="' + x.id + '" class="' + (String(x.id) === String(transcAtual) ? "ativo" : "") + '">' +
+          '<b>' + esc(x.titulo || "Sem título") + "</b><small>" + esc([x.plataforma, dataCurta(String(x.criado_em || "").slice(0, 10))].filter(Boolean).join(" · ")) + "</small></button></li>").join("");
+  };
+  desenharLista();
+  $("#buscaTransc").addEventListener("input", (e) => { buscaTransc = e.target.value; desenharLista(); });
+  $("#listaTransc").addEventListener("click", (e) => { const b = e.target.closest("[data-transc]"); if (!b) return; transcAtual = b.dataset.transc; desenharLista(); desenharEditor(); });
+  $("#btnNovaTransc").addEventListener("click", () => { transcAtual = "nova"; desenharLista(); desenharEditor(); });
+  desenharEditor();
+}
+
+function desenharEditor() {
+  const caixa = $("#editorTransc"); if (!caixa) return;
+  const novo = caixa.cloneNode(false); caixa.replaceWith(novo); /* limpa os eventos antigos */
+  const el = $("#editorTransc");
+  const t = transcAtual === "nova" ? {} : (transcricoes.find((x) => String(x.id) === String(transcAtual)) || {});
+  el.innerHTML =
+    "<h2>" + (t.id ? "Editar transcrição" : "Nova transcrição") + "</h2>" +
+    '<div class="form-grade">' +
+      '<div class="inteiro"><label for="tLink">Link do vídeo (YouTube, Instagram ou TikTok)</label>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="tLink" type="url" value="' + esc(t.link) + '" placeholder="Cole o link aqui" style="flex:1;min-width:200px">' +
+        '<button type="button" class="btn" id="btnCarregar">' + ICONES.play + "Carregar</button>" +
+        '<button type="button" class="btn" id="btnTokscript">Transcrever no TokScript</button></div></div>' +
+      '<div class="inteiro transc-player" id="playerTransc"></div>' +
+      '<div class="inteiro"><label for="tTitulo">Título</label><input id="tTitulo" value="' + esc(t.titulo) + '" placeholder="Ex: gancho de pergunta, skincare"></div>' +
+      '<div class="inteiro"><label for="tRoteiro">Roteiro (transcrição)</label><textarea id="tRoteiro" class="transc-roteiro" placeholder="Cole aqui o texto do vídeo">' + esc(t.roteiro) + "</textarea></div>" +
+      '<div class="inteiro"><label for="tObs">Observações</label><textarea id="tObs" placeholder="O que você gostou, o gancho, como usar no seu conteúdo">' + esc(t.obs) + "</textarea></div>" +
+    "</div>" +
+    '<div class="form-rodape">' + (t.id ? '<button type="button" class="btn btn-perigo" id="btnApagarTransc">' + ICONES.apagar + "Apagar</button>" : "") +
+      '<span class="espaco"></span><button type="button" class="btn btn-principal" id="btnSalvarTransc">Salvar</button></div>';
+
+  const mostrarPlayer = () => {
+    const link = $("#tLink").value.trim();
+    const url = playerDoLink(link);
+    $("#playerTransc").innerHTML = !link ? '<p class="vazio">Cole o link e clique em "Carregar" para assistir aqui.</p>'
+      : url ? '<iframe src="' + esc(url) + '" title="Vídeo de referência" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe><a href="' + esc(link) + '" target="_blank" rel="noopener" class="abrir-fora-adm">não carregou? abrir no ' + esc(redeDoLink(link)) + "</a>"
+      : '<p class="vazio">Não reconheci esse link. Ele precisa ser do YouTube, Instagram ou TikTok. <a href="' + esc(link) + '" target="_blank" rel="noopener">Abrir o link</a></p>';
+  };
+  mostrarPlayer();
+  $("#btnCarregar").addEventListener("click", mostrarPlayer);
+  $("#tLink").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); mostrarPlayer(); } });
+  $("#btnTokscript").addEventListener("click", async () => {
+    const link = $("#tLink").value.trim();
+    if (link) { try { await navigator.clipboard.writeText(link); toast("Link copiado. Cole no TokScript e traga o texto de volta."); } catch (erro) { toast("Copie o link do campo e cole no TokScript."); } }
+    window.open(/instagram/i.test(link) ? "https://tokscript.com/instagram-transcript-generator" : "https://tokscript.com", "_blank", "noopener");
+  });
+  $("#btnSalvarTransc").addEventListener("click", async () => {
+    const link = $("#tLink").value.trim();
+    const dados = { link: link || null, plataforma: redeDoLink(link) || null, titulo: $("#tTitulo").value.trim() || null, roteiro: $("#tRoteiro").value || null, obs: $("#tObs").value || null, atualizado_em: new Date().toISOString() };
+    if (!dados.link && !dados.titulo && !dados.roteiro) { toast("Coloque pelo menos o link, o título ou o roteiro."); return; }
+    try {
+      if (t.id) {
+        const { error } = await db.from("transcricoes").update(dados).eq("id", t.id);
+        if (error) throw error;
+      } else {
+        const { data, error } = await db.from("transcricoes").insert(dados).select("id").single();
+        if (error) throw error;
+        transcAtual = data.id;
+      }
+      toast("Transcrição salva");
+      recarregar();
+    } catch (erro) { avisar("transcricoes", erro); toast("Não consegui salvar. Veja o aviso no topo."); }
+  });
+  if (t.id) $("#btnApagarTransc").addEventListener("click", async () => {
+    if (!confirm("Apagar esta transcrição? Isso não tem volta.")) return;
+    if (await apagar("transcricoes", t.id)) { transcAtual = null; toast("Transcrição apagada"); recarregar(); }
+  });
 }
 
 /* =====================================================================
