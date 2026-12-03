@@ -402,3 +402,9 @@ select.prosp-campo{cursor:pointer}
 td.col-sel.com-estrela{width:62px;white-space:nowrap}
 td.col-sel .estrela{vertical-align:middle;margin-right:4px}
 td.col-sel .estrela svg{width:17px;height:17px}
+/* mover marcas de lista */
+.mover-opcoes{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.mover-opcao{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;cursor:pointer;font-size:14px}
+.mover-opcao:has(input:checked){border-color:var(--terra);background:var(--terra-suave)}
+.mover-opcao input{margin-top:3px}
+.mover-opcao small{display:block;color:var(--tinta-suave);font-size:12px;margin-top:2px}

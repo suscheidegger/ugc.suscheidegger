@@ -448,6 +448,7 @@ async function renderMarcas(el, lista) {
         [["sem", "Sem situação"], ...SITUACOES, ["recorrentes", "Só recorrentes"]].map((s) => '<option value="' + s[0] + '"' + (filtro.situacao === s[0] ? " selected" : "") + ">" + s[1] + "</option>").join("") + "</select>" +
       '<span class="espaco"></span>' +
       '<button class="btn" id="btnImportar"><svg viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg>Importar planilha</button><input type="file" id="arquivoPlanilha" accept=".csv,.xlsx,.xls,text/csv" hidden>' +
+      '<button class="btn" id="btnMoverMarcas" title="Passar marcas desta lista para a outra"><svg viewBox="0 0 24 24"><path d="M4 8h13l-4-4M20 16H7l4 4"/></svg>Mover marcas</button>' +
       '<button class="btn" id="btnCsvMarcas">' + ICONES.baixar + "Baixar CSV</button>" +
       '<button class="btn btn-principal" id="btnNovaMarca">' + ICONES.mais + "Adicionar marca</button>" +
     "</div>" +
@@ -533,6 +534,7 @@ async function renderMarcas(el, lista) {
     const tr = e.target.closest("tr[data-id]"); if (!tr) return;
     formMarca(marcas.find((m) => String(m.id) === tr.dataset.id));
   });
+  $("#btnMoverMarcas").addEventListener("click", () => abrirMoverMarcas(daLista()));
   $("#btnImportar").addEventListener("click", () => $("#arquivoPlanilha").click());
   $("#arquivoPlanilha").addEventListener("change", async (e) => { const arq = e.target.files[0]; e.target.value = ""; if (arq) abrirImportacao(arq); });
   $("#btnCsvMarcas").addEventListener("click", () => baixarCSV("marcas-" + listaMarcas + "-" + HOJE + ".csv",
@@ -639,6 +641,54 @@ async function lerPlanilha(arquivo) {
   return [{ nome: arquivo.name, linhas: lerCSV(await lerTextoArquivo(arquivo)) }];
 }
 
+/* ---------- mover marcas de uma lista para a outra ---------- */
+function abrirMoverMarcas(daqui) {
+  if (!temLista()) { avisar("marcas", { code: "42703", message: "column lista" }); return; }
+  const destino = listaMarcas === "abordagem" ? "trabalhadas" : "abordagem";
+  const nomeDestino = destino === "abordagem" ? "Marcas para abordagem" : "Marcas trabalhadas";
+  if (!daqui.length) { toast("Esta lista está vazia."); return; }
+  /* cada importação de planilha vira um grupo (marcas criadas com até 5 minutos de diferença) */
+  const importadas = daqui.filter((m) => m.origem === "planilha" && m.criado_em).sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em)));
+  const grupos = [];
+  importadas.forEach((m) => {
+    const t = new Date(m.criado_em).getTime();
+    const g = grupos[grupos.length - 1];
+    if (g && t - g.fim <= 5 * 60 * 1000) { g.itens.push(m); g.fim = t; } else grupos.push({ inicio: t, fim: t, itens: [m] });
+  });
+  const hora = (t) => { const d = new Date(t); return dataCurta(d.toISOString()) + " às " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  const amostra = (itens) => itens.slice(0, 3).map((m) => m.nome).join(", ") + (itens.length > 3 ? " e mais " + (itens.length - 3) : "");
+  const opcoes = [];
+  grupos.slice().reverse().forEach((g) => opcoes.push({ titulo: "Planilha importada em " + hora(g.inicio), itens: g.itens }));
+  if (grupos.length > 1) opcoes.push({ titulo: "Todas as marcas que vieram de planilha", itens: importadas });
+  const selecionadas = daqui.filter((m) => m.selecionada);
+  if (selecionadas.length) opcoes.push({ titulo: "Só as marcas que estão com a caixinha marcada", itens: selecionadas });
+  opcoes.push({ titulo: "A lista inteira", itens: daqui });
+  abrirJanela("Mover marcas para " + nomeDestino,
+    '<p style="margin:0 0 12px;color:var(--tinta-suave);font-size:13px">Escolha quais marcas desta lista vão para <b>' + nomeDestino + "</b>. Nada é apagado, elas só trocam de aba.</p>" +
+    '<div class="mover-opcoes">' + opcoes.map((o, i) =>
+      '<label class="mover-opcao"><input type="radio" name="moverQual" value="' + i + '"' + (i === 0 ? " checked" : "") + ">" +
+      "<span><b>" + esc(o.titulo) + "</b> · " + plural(o.itens.length, "marca", "marcas") + "<small>" + esc(amostra(o.itens)) + "</small></span></label>").join("") + "</div>" +
+    '<div class="form-rodape"><span class="espaco"></span><button class="btn" id="moverCancelar">Cancelar</button><button class="btn btn-principal" id="moverConfirmar">Mover</button></div>');
+  $("#moverCancelar").addEventListener("click", fecharJanela);
+  $("#moverConfirmar").addEventListener("click", async () => {
+    const escolha = opcoes[Number($("input[name=moverQual]:checked").value)];
+    const ids = escolha.itens.map((m) => m.id);
+    const botao = $("#moverConfirmar"); botao.disabled = true; botao.textContent = "Movendo...";
+    let ok = 0;
+    try {
+      for (let i = 0; i < ids.length; i += 200) {
+        const lote = ids.slice(i, i + 200);
+        const { error } = await db.from("marcas").update({ lista: destino }).in("id", lote);
+        if (error) throw error;
+        ok += lote.length;
+      }
+    } catch (erro) { avisar("marcas", erro); }
+    fecharJanela();
+    toast(ok === ids.length ? plural(ok, "marca movida", "marcas movidas") + " para " + nomeDestino + "." : "Movi " + ok + " de " + ids.length + ". Veja o aviso no topo.");
+    recarregar();
+  });
+}
+
 /* tira o e-mail, o telefone e o @ de dentro de textos misturados */
 const achaEmail = (v) => { const m = String(v).match(/[\w.+-]+@[\w-]+\.[\w.-]+/); return m ? m[0].toLowerCase() : ""; };
 const achaTelefone = (v) => { const m = String(v).match(/\+?\d[\d\s().-]{7,}\d/); return m ? m[0].replace(/[^\d+]/g, "") : ""; };
@@ -673,7 +723,7 @@ async function abrirImportacao(arquivo) {
         '<div><label class="check" style="margin-top:22px"><input type="checkbox" id="impPular" checked> Pular marcas que já estão no painel</label></div>' +
       "</div>" +
       '<div id="impResumo"></div>' +
-      '<div class="form-rodape"><span class="espaco"></span><button class="btn" id="impCancelar">Cancelar</button><button class="btn btn-principal" id="impConfirmar">Importar</button></div>', true);
+      '<div class="form-rodape"><span class="espaco"></span><button class="btn" id="impCancelar">Cancelar</button><button class="btn btn-principal" id="impConfirmar">Importar para ' + (listaMarcas === "abordagem" ? "Marcas para abordagem" : "Marcas trabalhadas") + '</button></div>', true);
 
     const montar = () => {
       const sel = $$("#janelaCorpo select[data-col]").map((s) => s.value);
@@ -721,6 +771,7 @@ async function abrirImportacao(arquivo) {
     montar();
     $("#janelaCorpo").addEventListener("change", (e) => {
       if (e.target.id === "impAba") { tabelaAtual = Number(e.target.value); desenhar(); return; }
+      if (e.target.id === "impLista") $("#impConfirmar").textContent = "Importar para " + (e.target.value === "abordagem" ? "Marcas para abordagem" : "Marcas trabalhadas");
       montar();
     });
     $("#impCancelar").addEventListener("click", fecharJanela);
