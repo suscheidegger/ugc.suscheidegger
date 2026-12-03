@@ -339,4 +339,12 @@ drop policy if exists "dona faz tudo" on public.transcricoes;
 create policy "dona faz tudo" on public.transcricoes
   for all to authenticated using (public.e_a_dona()) with check (public.e_a_dona());
 grant select, insert, update, delete on public.transcricoes to authenticated;
+
+
+-- ---------------------------------------------------------------------
+-- 16. DUAS LISTAS DE MARCAS (acrescentado depois)
+-- lista: "trabalhadas" (marcas com quem você já trabalhou) ou
+--        "abordagem" (marcas para abordar). O formulário do site cai em "abordagem".
+-- ---------------------------------------------------------------------
+alter table public.marcas add column if not exists lista text default 'abordagem';
 -- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
