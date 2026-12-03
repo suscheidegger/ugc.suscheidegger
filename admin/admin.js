@@ -205,6 +205,100 @@ $("#menuFundo").addEventListener("click", () => $("#menu").classList.remove("abe
 $("#btnSair").addEventListener("click", async () => { try { await db.auth.signOut(); } catch (erro) {} location.replace("../login/"); });
 
 /* =====================================================================
+   LEADS DO SITE (quem preencheu o formulário ou pediu o mídia kit)
+   Ficam na aba Portfólio e chegam ao vivo, sem recarregar a página.
+   ===================================================================== */
+let leadsSite = [];
+const leadsConhecidos = new Set();
+let leadsNovos = 0;
+let leadsCarregados = false;
+async function buscarLeads() {
+  const lista = await consulta("marcas", (q) => q.select("id, nome, email, telefone, instagram, obs, criado_em").eq("origem", "site").order("criado_em", { ascending: false }).limit(300));
+  if (lista === null) return null;
+  leadsSite = lista;
+  lista.forEach((l) => leadsConhecidos.add(String(l.id)));
+  leadsCarregados = true;
+  return lista;
+}
+const quandoLead = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso), hoje = new Date(), ontem = new Date(); ontem.setDate(hoje.getDate() - 1);
+  const hora = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  if (d.toDateString() === hoje.toDateString()) return "hoje às " + hora;
+  if (d.toDateString() === ontem.toDateString()) return "ontem às " + hora;
+  return dataCurta(d.toISOString()) + " às " + hora;
+};
+function desenharLeads() {
+  const caixa = $("#listaLeads"); if (!caixa) return;
+  caixa.innerHTML = leadsSite.length === 0
+    ? '<p class="vazio">Quando alguém preencher o formulário do seu portfólio ou pedir o mídia kit, aparece aqui na hora.</p>'
+    : '<ul class="leads">' + leadsSite.map((l) =>
+        '<li data-lead="' + l.id + '"' + (l._novo ? ' class="novo"' : "") + ">" +
+          '<div class="lead-info"><b>' + esc(l.nome || "Sem nome") + "</b>" + (l._novo ? ' <span class="pilula p-lead">novo</span>' : "") +
+            '<small class="lead-quando">' + quandoLead(l.criado_em) + "</small>" +
+            (l.email ? '<a href="mailto:' + esc(l.email) + '">' + esc(l.email) + "</a>" : "") +
+            (l.telefone ? ' <a href="' + esc(linkWhats(l.telefone)) + '" target="_blank" rel="noopener">' + esc(l.telefone) + "</a>" : "") +
+            (l.obs ? '<p class="lead-msg">' + esc(l.obs) + "</p>" : "") +
+          "</div>" +
+          '<div class="lead-acoes">' +
+            '<button class="btn btn-mini" data-lead-acao="abordagem" title="Passa este lead para a aba Marcas para abordagem">Mandar para abordagem</button>' +
+            '<button class="btn-icone" data-lead-acao="apagar" title="Apagar este lead">' + ICONES.apagar + "</button>" +
+          "</div></li>").join("") + "</ul>";
+}
+async function acaoLead(e) {
+  const b = e.target.closest("[data-lead-acao]"); if (!b) return;
+  const li = b.closest("[data-lead]");
+  const lead = leadsSite.find((l) => String(l.id) === li.dataset.lead); if (!lead) return;
+  if (b.dataset.leadAcao === "abordagem") {
+    b.disabled = true;
+    /* muda a origem para sair daqui e aparecer em Marcas para abordagem */
+    const dados = { origem: "site-lead", situacao: "lead" };
+    if (temCampo("lista")) dados.lista = "abordagem";
+    if (await gravar("marcas", dados, lead.id)) {
+      leadsSite = leadsSite.filter((l) => l !== lead);
+      toast((lead.nome || "Lead") + " foi para Marcas para abordagem.");
+      desenharLeads();
+    } else b.disabled = false;
+  } else if (b.dataset.leadAcao === "apagar") {
+    if (!confirm("Apagar o lead " + (lead.nome || "") + "? Isso não tem volta.")) return;
+    if (await apagar("marcas", lead.id)) { leadsSite = leadsSite.filter((l) => l !== lead); toast("Lead apagado."); desenharLeads(); }
+  }
+}
+function zerarLeadsNovos() {
+  leadsNovos = 0;
+  const selo = $("#seloLeads"); if (selo) selo.hidden = true;
+  document.title = document.title.replace(/^\(\d+\) /, "");
+}
+function chegouLead(lead) {
+  if (!lead || lead.origem !== "site" || leadsConhecidos.has(String(lead.id))) return;
+  leadsConhecidos.add(String(lead.id));
+  lead._novo = true;
+  leadsSite.unshift(lead);
+  toast("Novo lead do site: " + (lead.nome || lead.email || "sem nome"));
+  if (abaAtual === "portfolio" && !document.hidden) { desenharLeads(); return; }
+  if (abaAtual === "portfolio") desenharLeads();
+  leadsNovos++;
+  const selo = $("#seloLeads"); if (selo) { selo.textContent = leadsNovos; selo.hidden = false; }
+  document.title = "(" + leadsNovos + ") " + document.title.replace(/^\(\d+\) /, "");
+}
+/* ao vivo: o Supabase avisa na hora; e, por garantia, confere de 30 em 30 segundos */
+function ligarLeadsAoVivo() {
+  try {
+    db.channel("leads-site")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "marcas", filter: "origem=eq.site" }, (msg) => chegouLead(msg.new))
+      .subscribe();
+  } catch (erro) { console.warn("Tempo real indisponível:", erro); }
+  setInterval(async () => {
+    if (!leadsCarregados) { await buscarLeads(); return; }
+    try {
+      const { data, error } = await db.from("marcas").select("id, nome, email, telefone, instagram, obs, criado_em, origem").eq("origem", "site").order("criado_em", { ascending: false }).limit(20);
+      if (!error && data) data.slice().reverse().forEach(chegouLead);
+    } catch (erro) {}
+  }, 30000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && abaAtual === "portfolio") zerarLeadsNovos(); });
+
+/* =====================================================================
    1. PORTFÓLIO
    ===================================================================== */
 let videos = [];
@@ -223,6 +317,8 @@ async function renderPortfolio(el) {
   ]);
   videos = lista || [];
   const vis = visitas || [];
+  await buscarLeads();
+  zerarLeadsNovos();
 
   /* visitas por dia, últimos 14 dias */
   const dias = [];
@@ -245,6 +341,7 @@ async function renderPortfolio(el) {
       "<div><small>Nicho mais forte</small><strong>" + (nichoTop ? esc(nomeNicho(nichoTop[0])) : "ainda nada") + "</strong>" + (nichoTop ? "<span>" + plural(nichoTop[1], "vídeo", "vídeos") + "</span>" : "") + "</div>" +
       "<div><small>De onde mais vêm</small><strong>" + (origens.length ? esc(origens[0][0]) : "ainda nada") + "</strong>" + (origens.length ? "<span>" + plural(origens[0][1], "visita", "visitas") + "</span>" : "") + "</div>" +
     "</div>" +
+    '<div class="cartao cartao-leads"><div class="leads-topo"><h2>Leads do site</h2><span class="ao-vivo" title="A lista se atualiza sozinha"><i></i>ao vivo</span></div><div id="listaLeads"></div></div>' +
     '<div class="duas-colunas">' +
       '<div class="cartao"><h2>Visitas nos últimos 14 dias</h2>' +
         (total14 === 0
@@ -284,6 +381,8 @@ async function renderPortfolio(el) {
     $("#tbVideos").innerHTML = lista.length === 0 ? '<tr><td colspan="7" class="vazio">Nenhum vídeo ainda. Clique em "Adicionar vídeo".</td></tr>' : lista.map(linhaVideo).join("");
   };
   desenharVideos();
+  desenharLeads();
+  $("#listaLeads").addEventListener("click", acaoLead);
   $("#filtroNichos").addEventListener("click", (e) => { const b = e.target.closest("[data-nicho]"); if (!b) return; filtroNichoVideos = b.dataset.nicho; desenharVideos(); });
 
   $("#btnNovoVideo").addEventListener("click", () => formVideo(null));
@@ -435,7 +534,7 @@ async function renderMarcas(el, lista) {
   listaMarcas = lista || "trabalhadas";
   const filtro = filtrosMarcas[listaMarcas];
   el.innerHTML = '<p class="vazio">Carregando...</p>';
-  marcas = (await consulta("marcas", (q) => q.select("*").order("criado_em", { ascending: false }))) || [];
+  marcas = ((await consulta("marcas", (q) => q.select("*").order("criado_em", { ascending: false }))) || []).filter((m) => m.origem !== "site");
   if (listaMarcas === "abordagem" && marcas.length && !temLista()) avisar("marcas", { code: "42703", message: "column lista" });
   if (listaMarcas === "abordagem" && marcas.length && !temFavorita()) {
     const texto = "Para favoritar marcas e fixar no topo, rode no Supabase a linha nova do <b>banco.sql</b> (bloco 17, coluna favorita).";
@@ -1322,4 +1421,5 @@ function desenharEditor() {
     $("#avisos").innerHTML = '<div class="aviso">Você entrou com <b>' + esc(sessao.user.email) + "</b>. O banco só libera os dados para " + esc(DONA) + ".</div>";
   }
   abrirAba((location.hash || "").replace("#", "") || "portfolio");
+  buscarLeads().then(ligarLeadsAoVivo);
 })();

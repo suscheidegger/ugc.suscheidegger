@@ -408,3 +408,20 @@ td.col-sel .estrela svg{width:17px;height:17px}
 .mover-opcao:has(input:checked){border-color:var(--terra);background:var(--terra-suave)}
 .mover-opcao input{margin-top:3px}
 .mover-opcao small{display:block;color:var(--tinta-suave);font-size:12px;margin-top:2px}
+/* leads do site na aba Portfólio */
+.leads-topo{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.leads-topo h2{margin:0}
+.ao-vivo{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--oliva)}
+.ao-vivo i{width:8px;height:8px;border-radius:50%;background:var(--oliva);animation:piscaVivo 1.6s infinite}
+@keyframes piscaVivo{50%{opacity:.25}}
+.leads{list-style:none;margin:0;padding:0;max-height:420px;overflow:auto}
+.leads li{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 4px;border-top:1px solid var(--borda)}
+.leads li:first-child{border-top:0}
+.leads li.novo{background:var(--terra-suave);border-radius:10px;padding:10px}
+.lead-info{min-width:0;font-size:14px}
+.lead-info a{margin-right:10px;font-size:13px;word-break:break-all}
+.lead-quando{display:block;color:var(--tinta-suave);font-size:12px;margin:1px 0 3px}
+.lead-msg{margin:6px 0 0;font-size:13px;color:var(--tinta);white-space:pre-wrap}
+.lead-acoes{display:flex;gap:6px;align-items:center;flex-shrink:0}
+.selo-leads{margin-left:auto;background:var(--terra);color:#fff;border-radius:999px;font-size:11px;font-weight:600;padding:1px 7px}
+@media (max-width:640px){.leads li{flex-direction:column}}

@@ -354,3 +354,9 @@ alter table public.marcas add column if not exists lista text default 'abordagem
 -- As favoritas ficam fixas no topo e viram uma opção na Prospecção.
 -- ---------------------------------------------------------------------
 alter table public.marcas add column if not exists favorita boolean default false;
+
+-- ---------------------------------------------------------------------
+-- 18. LEADS AO VIVO (aba Portfólio)
+-- Faz o Supabase avisar o painel na hora em que alguém preenche o formulário.
+-- ---------------------------------------------------------------------
+alter publication supabase_realtime add table public.marcas;
