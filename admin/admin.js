@@ -50,6 +50,8 @@ const avisosMostrados = new Set();
 function explicarErro(tabela, erro) {
   const m = String((erro && (erro.message || erro.details)) || erro || "");
   const c = erro && erro.code;
+  if (tabela === "roteiros" && /bucket not found|not found/i.test(m)) return "A pasta trancada dos roteiros ainda não existe. Rode no Supabase o bloco 19 do <b>banco.sql</b>.";
+  if (tabela === "roteiros" && /row-level security|unauthorized|permission/i.test(m)) return "O Supabase não deixou guardar o roteiro. Confira se entrou com " + esc(DONA) + " e se o bloco 19 do <b>banco.sql</b> foi rodado.";
   if (c === "42P01" || c === "PGRST205" || /does not exist|could not find the table/i.test(m)) return "A tabela <b>" + esc(tabela) + "</b> não existe no banco. Rode o arquivo banco.sql no Supabase para criar.";
   if (c === "42703" || c === "PGRST204" || /column/i.test(m)) return "Falta um campo na tabela <b>" + esc(tabela) + "</b>. Rode o banco.sql de novo no Supabase.";
   if (c === "42501" || /permission|row-level security|not allowed/i.test(m)) return "O banco não deixou acessar a tabela <b>" + esc(tabela) + "</b>. Confira se entrou com " + esc(DONA) + " e se o banco.sql foi rodado.";
@@ -118,7 +120,7 @@ function abrirJanela(titulo, html, larga) {
   const primeiro = $("#janelaCorpo input, #janelaCorpo select, #janelaCorpo textarea, #janelaCorpo button");
   if (primeiro) setTimeout(() => primeiro.focus(), 30);
 }
-function fecharJanela() { $("#janela").hidden = true; $("#janelaCorpo").innerHTML = ""; }
+function fecharJanela() { $("#janela").hidden = true; $("#janelaCorpo").innerHTML = ""; if (typeof recarregarDepois !== "undefined" && recarregarDepois) { recarregarDepois = false; recarregar(); } }
 $("#janelaFechar").addEventListener("click", fecharJanela);
 $("#janela").addEventListener("click", (e) => { if (e.target.id === "janela") fecharJanela(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#janela").hidden) fecharJanela(); });
@@ -1122,7 +1124,9 @@ async function renderCampanhas(el) {
       ? '<tr><td colspan="10" class="vazio">' + (campanhas.length ? "Nenhuma campanha com esse filtro." : "Nenhuma campanha ainda. Clique em \"Adicionar campanha\".") + "</td></tr>"
       : lista.map((c) => '<tr class="clicavel' + (c.favorita ? " favorita" : "") + '" data-id="' + c.id + '">' +
           '<td><button class="estrela' + (c.favorita ? " ligada" : "") + '" data-estrela title="Destacar">' + ICONES.estrela + "</button></td>" +
-          '<td><b style="font-weight:500">' + esc(c.campanha) + "</b>" + tagExemplo(c) + "</td><td>" + esc(c.cliente) + "</td>" +
+          '<td><b style="font-weight:500">' + esc(c.campanha) + "</b>" + tagExemplo(c) +
+            (c.roteiro_arquivo ? ' <button class="btn-icone clipe" data-fora data-roteiro title="Abrir o roteiro: ' + esc(c.roteiro_nome || "arquivo") + '">' + ICONE_CLIPE + "</button>" : "") +
+            "</td><td>" + esc(c.cliente) + "</td>" +
           '<td><span class="pilula ' + (c.tipo === "Publicidade" ? "p-publicidade" : "p-conteudo") + '">' + esc(c.tipo) + "</span></td>" +
           '<td><span class="pilula p-status">' + esc(c.status) + "</span></td>" +
           "<td>" + num(c.qtd) + "</td><td>" + brl.format(num(c.valor)) + "</td>" +
@@ -1138,6 +1142,7 @@ async function renderCampanhas(el) {
   $("#tbCamp").addEventListener("click", async (e) => {
     const tr = e.target.closest("tr[data-id]"); if (!tr) return;
     const c = campanhas.find((x) => String(x.id) === tr.dataset.id); if (!c) return;
+    if (e.target.closest("[data-roteiro]")) { abrirRoteiro(c.roteiro_arquivo); return; }
     if (e.target.closest("[data-fora]")) return;
     if (e.target.closest("[data-estrela]")) { if (await gravar("campanhas", { favorita: !c.favorita }, c.id)) { c.favorita = !c.favorita; desenhar(); } return; }
     formCampanha(c);
@@ -1164,9 +1169,94 @@ function formCampanha(c) {
       { n: "ativa", r: "Campanha ativa (desmarque quando finalizar)", t: "check" },
       { n: "favorita", r: "Destacar com estrela", t: "check" }
     ],
-    aoSalvar: async (d) => { d.qtd = d.qtd == null ? 0 : d.qtd; d.valor = d.valor == null ? 0 : d.valor; if (d.rastreio) d.rastreio = d.rastreio.replace(/\s+/g, "").toUpperCase(); if (!temRastreio()) { delete d.rastreio; avisar("campanhas", { code: "42703", message: "column rastreio" }); } const ok = await gravar("campanhas", d, c && c.id); if (ok) { toast(c ? "Campanha atualizada" : "Campanha adicionada"); recarregar(); } return ok; },
-    aoApagar: c ? async () => { const ok = await apagar("campanhas", c.id); if (ok) { toast("Campanha apagada"); recarregar(); } return ok; } : null
+    aoSalvar: async (d) => { if (temRoteiroArquivo()) { d.roteiro_arquivo = anexo.caminho || null; d.roteiro_nome = anexo.nome || null; } d.qtd = d.qtd == null ? 0 : d.qtd; d.valor = d.valor == null ? 0 : d.valor; if (d.rastreio) d.rastreio = d.rastreio.replace(/\s+/g, "").toUpperCase(); if (!temRastreio()) { delete d.rastreio; avisar("campanhas", { code: "42703", message: "column rastreio" }); } const ok = await gravar("campanhas", d, c && c.id); if (ok) { toast(c ? "Campanha atualizada" : "Campanha adicionada"); recarregar(); } return ok; },
+    aoApagar: c ? async () => { const ok = await apagar("campanhas", c.id); if (ok) { if (c.roteiro_arquivo) apagarArquivoRoteiro(c.roteiro_arquivo); toast("Campanha apagada"); recarregar(); } return ok; } : null
   });
+  /* roteiro em arquivo (PDF, Word, imagem...) guardado na pasta trancada "roteiros" do Supabase */
+  const anexo = { caminho: c ? c.roteiro_arquivo : null, nome: c ? c.roteiro_nome : null };
+  const bloco = document.createElement("div");
+  bloco.className = "roteiro-anexo";
+  $("#formJanela .form-grade").after(bloco);
+  const desenharAnexo = (status) => {
+    if (!temRoteiroArquivo()) { bloco.innerHTML = '<label>Roteiro (arquivo)</label><p class="dica-anexo">Para anexar o roteiro, rode no Supabase o bloco 19 do <b>banco.sql</b> (pasta trancada dos roteiros).</p>'; return; }
+    bloco.innerHTML = '<label>Roteiro (arquivo)</label>' +
+      (status ? '<p class="dica-anexo">' + esc(status) + "</p>"
+        : anexo.caminho
+          ? '<div class="anexo-linha">' + ICONE_CLIPE + '<span class="anexo-nome" title="' + esc(anexo.nome) + '">' + esc(anexo.nome || "roteiro") + "</span>" +
+            '<button type="button" class="btn btn-mini" data-anexo="abrir">Abrir</button>' +
+            '<button type="button" class="btn btn-mini" data-anexo="trocar">Trocar</button>' +
+            '<button type="button" class="btn btn-mini" data-anexo="remover">Remover</button></div>'
+          : '<button type="button" class="btn" data-anexo="trocar">' + ICONE_CLIPE + "Anexar roteiro</button>" +
+            '<p class="dica-anexo">PDF, Word, imagem ou o arquivo que você tiver, até 50 MB.</p>') +
+      '<input type="file" id="arquivoRoteiro" hidden>';
+  };
+  desenharAnexo();
+  /* numa campanha que já existe, grava na hora para o arquivo não se perder */
+  const gravarNaHora = async () => {
+    if (!c) return true;
+    const ok = await gravar("campanhas", { roteiro_arquivo: anexo.caminho || null, roteiro_nome: anexo.nome || null }, c.id);
+    if (ok) { c.roteiro_arquivo = anexo.caminho || null; c.roteiro_nome = anexo.nome || null; }
+    return ok;
+  };
+  bloco.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-anexo]"); if (!b) return;
+    if (b.dataset.anexo === "abrir") abrirRoteiro(anexo.caminho);
+    if (b.dataset.anexo === "trocar") $("#arquivoRoteiro").click();
+    if (b.dataset.anexo === "remover") {
+      if (!confirm("Remover o arquivo do roteiro desta campanha?")) return;
+      const velho = anexo.caminho;
+      anexo.caminho = null; anexo.nome = null;
+      if (await gravarNaHora()) { apagarArquivoRoteiro(velho); toast("Roteiro removido."); if (c) recarregarDepois = true; }
+      desenharAnexo();
+    }
+  });
+  bloco.addEventListener("change", async (e) => {
+    if (e.target.id !== "arquivoRoteiro") return;
+    const arq = e.target.files[0]; if (!arq) return;
+    if (arq.size > 50 * 1024 * 1024) { toast("Esse arquivo passa de 50 MB. Tente um menor."); return; }
+    desenharAnexo("Enviando " + arq.name + "...");
+    const limpo = semAcento(arq.name).replace(/[^\w.-]+/g, "-").replace(/-+/g, "-").slice(-80) || "roteiro";
+    const caminho = "campanha-" + (c ? c.id : "nova") + "/" + Date.now() + "-" + limpo;
+    try {
+      const { error } = await db.storage.from("roteiros").upload(caminho, arq, { contentType: arq.type || "application/octet-stream", upsert: false });
+      if (error) throw error;
+    } catch (erro) {
+      desenharAnexo();
+      toast("Não consegui enviar o arquivo. Veja o aviso no topo.");
+      avisar("roteiros", erro);
+      return;
+    }
+    const velho = anexo.caminho;
+    anexo.caminho = caminho; anexo.nome = arq.name;
+    if (await gravarNaHora()) {
+      if (velho) apagarArquivoRoteiro(velho);
+      toast(c ? "Roteiro anexado e salvo." : "Roteiro anexado. Clique em Salvar para criar a campanha.");
+      if (c) recarregarDepois = true;
+    }
+    desenharAnexo();
+  });
+}
+let recarregarDepois = false;
+const ICONE_CLIPE = '<svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.3 3.3 0 014.7 4.7l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9"/></svg>';
+function temRoteiroArquivo() {
+  return !campanhas.length || campanhas.some((c) => Object.prototype.hasOwnProperty.call(c, "roteiro_arquivo"));
+}
+async function abrirRoteiro(caminho) {
+  if (!caminho) return;
+  const janela = window.open("", "_blank");
+  try {
+    const { data, error } = await db.storage.from("roteiros").createSignedUrl(caminho, 600);
+    if (error) throw error;
+    if (janela) janela.location.href = data.signedUrl; else location.href = data.signedUrl;
+  } catch (erro) {
+    if (janela) janela.close();
+    toast("Não consegui abrir o roteiro. Veja o aviso no topo.");
+    avisar("roteiros", erro);
+  }
+}
+function apagarArquivoRoteiro(caminho) {
+  if (!caminho) return;
+  try { db.storage.from("roteiros").remove([caminho]).then(() => {}, () => {}); } catch (erro) {}
 }
 
 /* =====================================================================

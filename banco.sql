@@ -360,3 +360,26 @@ alter table public.marcas add column if not exists favorita boolean default fals
 -- Faz o Supabase avisar o painel na hora em que alguém preenche o formulário.
 -- ---------------------------------------------------------------------
 alter publication supabase_realtime add table public.marcas;
+
+-- ---------------------------------------------------------------------
+-- 19. ROTEIRO EM ARQUIVO NAS CAMPANHAS
+-- Cria a pasta trancada "roteiros" (só você abre) e os campos na campanha.
+-- ---------------------------------------------------------------------
+alter table public.campanhas add column if not exists roteiro_arquivo text;
+alter table public.campanhas add column if not exists roteiro_nome text;
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('roteiros', 'roteiros', false, 52428800)
+on conflict (id) do update set public = false;
+drop policy if exists "dona le roteiros" on storage.objects;
+drop policy if exists "dona envia roteiros" on storage.objects;
+drop policy if exists "dona troca roteiros" on storage.objects;
+drop policy if exists "dona apaga roteiros" on storage.objects;
+create policy "dona le roteiros" on storage.objects for select to authenticated
+  using (bucket_id = 'roteiros' and public.e_a_dona());
+create policy "dona envia roteiros" on storage.objects for insert to authenticated
+  with check (bucket_id = 'roteiros' and public.e_a_dona());
+create policy "dona troca roteiros" on storage.objects for update to authenticated
+  using (bucket_id = 'roteiros' and public.e_a_dona()) with check (bucket_id = 'roteiros' and public.e_a_dona());
+create policy "dona apaga roteiros" on storage.objects for delete to authenticated
+  using (bucket_id = 'roteiros' and public.e_a_dona());
+-- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
