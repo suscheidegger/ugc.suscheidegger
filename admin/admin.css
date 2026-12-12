@@ -83,6 +83,7 @@ select.filtro{border:1px solid var(--borda);background:var(--branco);border-radi
 .p-conteudo{background:var(--terra-suave);color:var(--terra-escuro)}
 .p-publicidade{background:#ece3f3;color:#5a3a7a}
 .p-status{background:#efe8de;color:var(--tinta-suave)}
+.p-entregue{background:#d6eccf;color:#2d6a2a}
 .p-pendente{background:#fbeccd;color:#7a5410}
 .p-pago{background:var(--oliva-suave);color:#3f4828}
 .p-gravar{background:var(--terra-suave);color:var(--terra-escuro)}
