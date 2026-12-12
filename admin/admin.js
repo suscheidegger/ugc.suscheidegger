@@ -457,10 +457,11 @@ async function salvarOrdem(tb) {
 }
 
 function formVideo(v) {
-  const maior = videos.reduce((m, x) => Math.max(m, num(x.ordem)), 0);
+  /* vídeo novo entra no topo: ordem menor que a do primeiro da lista */
+  const menor = videos.length ? videos.reduce((m, x) => Math.min(m, num(x.ordem)), Infinity) : 10;
   formulario({
     titulo: v ? "Editar vídeo" : "Novo vídeo",
-    valores: v || { visivel: true, ordem: maior + 10, formato: "vídeo UGC 9:16", nicho: filtroNichoVideos !== "todos" ? filtroNichoVideos : "beleza" },
+    valores: v || { visivel: true, ordem: menor - 10, formato: "vídeo UGC 9:16", nicho: filtroNichoVideos !== "todos" ? filtroNichoVideos : "beleza" },
     campos: [
       { n: "titulo", r: "Título", req: true, inteiro: true },
       { n: "link", r: "Link do vídeo", t: "url", inteiro: true, dica: "https://youtube.com/shorts/..." },
