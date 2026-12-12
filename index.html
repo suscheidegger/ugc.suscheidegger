@@ -290,6 +290,8 @@ section{padding:clamp(72px,10vw,130px) 0;position:relative}
 .plataforma{position:absolute;top:12px;left:12px;background:rgba(251,246,238,.9);color:var(--tinta);padding:.2em .8em;border-radius:999px;font-size:.82rem;font-weight:500}
 .etiquetas{position:absolute;top:12px;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;z-index:1}
 .etiquetas .plataforma{position:static}
+.selo-tiktok{background:#111;color:#fff;padding:.25em .85em;border-radius:999px;font-size:.82rem;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.25);display:inline-flex;align-items:center;gap:.35em}
+.selo-tiktok::before{content:"";width:.5em;height:.5em;border-radius:50%;background:#25f4ee;box-shadow:.18em 0 0 #fe2c55}
 .selo-views{background:#d62f3c;color:#fff;padding:.25em .85em;border-radius:999px;font-size:.82rem;font-weight:600;box-shadow:0 4px 12px rgba(214,47,60,.35)}
 .video-info{padding:18px 6px 0}
 .numero-forte{font-family:var(--serif);font-size:clamp(2.4rem,4vw,3.1rem);color:var(--terra-escuro);line-height:1}
@@ -772,14 +774,16 @@ let destaques = [
 
 /* Nichos dos filtros (a chave precisa ser igual ao campo "nicho" dos trabalhos) */
 const nichos = [
-  { chave: "todos",   nome: "Todos" },
-  { chave: "beleza",  nome: "Beleza" },
-  { chave: "fitness", nome: "Lifestyle & Fitness" },
-  { chave: "tech",    nome: "Tech & Educação" },
-  { chave: "moda",    nome: "Moda & Acessórios" },
-  { chave: "food",    nome: "Food" },
-  { chave: "tiktokshop", nome: "TikTok Shop & TikTok One" }
+  { chave: "todos",  nome: "Todos" },
+  { chave: "cabelo", nome: "Cabelo", tag: "cabelo" },
+  { chave: "pele",   nome: "Pele, Corpo & Autocuidado", tag: "autocuidado" },
+  { chave: "saude",  nome: "Saúde, Fitness & Suplementos", tag: "saúde" },
+  { chave: "apps",   nome: "Apps, Educação & Finanças", tag: "apps" },
+  { chave: "food",   nome: "Food & Bebidas", tag: "food" },
+  { chave: "moda",   nome: "Moda & Acessórios", tag: "moda" }
 ];
+/* nichos antigos (antes da reorganização) caem no nicho novo mais parecido */
+const NICHO_ANTIGO = { beleza: "pele", fitness: "saude", tech: "apps", tiktokshop: "saude" };
 
 /* Trabalhos da galeria. Só aparecem os botões de nicho que tiverem pelo menos um trabalho.
    capa: imagem 4:5 na pasta "fotos". link: vídeo no YouTube, TikTok ou Instagram (toca dentro do portfólio). */
@@ -985,13 +989,15 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && videoAbe
 
 /* filtros e galeria (a função é chamada de novo quando os vídeos chegam do banco) */
 function renderGaleria() {
+trabalhos.forEach((t) => { if (NICHO_ANTIGO[t.nicho]) { if (t.nicho === "tiktokshop") t.tiktokShop = true; t.nicho = NICHO_ANTIGO[t.nicho]; } });
 $("#filtros").innerHTML = nichos.filter((n) => n.chave === "todos" || trabalhos.some((t) => t.nicho === n.chave)).map((n, i) =>
   `<button class="filtro" type="button" data-nicho="${esc(n.chave)}" aria-pressed="${i === 0}">${esc(n.nome)}</button>`).join("");
 $("#galeria").innerHTML = trabalhos.map((t) => {
-  const nomeNicho = (nichos.find((n) => n.chave === t.nicho) || {}).nome || t.nicho;
+  const nicho = nichos.find((n) => n.chave === t.nicho) || {};
+  const nomeNicho = nicho.tag || nicho.nome || t.nicho;
   const formato = (t.formato || "").includes("1:1") ? "ph-11" : "ph-45";
   t.cor = t.cor || "g1";
-  const conteudo = `<div style="position:relative">${bloco(formato, t.cor, t.capa, t.formato || "vídeo 9:16", "Capa do vídeo: " + [t.titulo, t.marca].filter(Boolean).join(", "))}${t.link ? '<span class="play" aria-hidden="true"></span>' : ""}${t.selo ? `<div class="etiquetas"><span class="selo-views">${esc(t.selo)}</span></div>` : ""}</div>
+  const conteudo = `<div style="position:relative">${bloco(formato, t.cor, t.capa, t.formato || "vídeo 9:16", "Capa do vídeo: " + [t.titulo, t.marca].filter(Boolean).join(", "))}${t.link ? '<span class="play" aria-hidden="true"></span>' : ""}${t.selo || t.tiktokShop ? `<div class="etiquetas">${t.tiktokShop ? '<span class="selo-tiktok">TikTok Shop</span>' : ""}${t.selo ? `<span class="selo-views">${esc(t.selo)}</span>` : ""}</div>` : ""}</div>
       <h3>${esc(t.titulo)}</h3><p>${[t.marca, t.detalhe].filter(Boolean).map(esc).join(" · ")}</p><span class="etiqueta">#${esc(nomeNicho.toLowerCase())}</span>`;
   return `<li class="trabalho" data-nicho="${esc(t.nicho)}">${t.link ? `<a href="${esc(t.link)}" target="_blank" rel="noopener" data-link="${esc(t.link)}" data-titulo="${esc(t.titulo)}" aria-label="Assistir: ${esc([t.titulo, t.marca || t.detalhe].filter(Boolean).join(", "))}" style="text-decoration:none;display:block">${conteudo}</a>` : conteudo}</li>`;
 }).join("");
@@ -1205,7 +1211,7 @@ function lerDestaque(texto) {
     if (!lista.length) return;
     trabalhos = lista.map((v) => {
       const d = v.destaque ? lerDestaque(v.destaque) : null;
-      return { nicho: v.nicho || "beleza", titulo: v.titulo, marca: v.marca || "", detalhe: v.legenda || "", formato: v.formato || "vídeo UGC 9:16",
+      return { nicho: v.nicho || "pele", tiktokShop: !!v.tiktok_shop, titulo: v.titulo, marca: v.marca || "", detalhe: v.legenda || "", formato: v.formato || "vídeo UGC 9:16",
         capa: v.capa || capaYoutube(v.link), link: v.link || "", cor: "g1", selo: d && d.valor >= 1e6 ? "🔥 " + d.numero + " visualizações" : null };
     });
     const comDestaque = lista.filter((v) => v.destaque).map((v) => ({ v: v, d: lerDestaque(v.destaque) }))

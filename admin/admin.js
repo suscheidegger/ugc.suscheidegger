@@ -13,8 +13,11 @@ const rico = (t) => esc(t).replace(/&lt;(\/?)(b|em|strong|i)&gt;/g, "<$1$2>");
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const num = (v) => { const n = Number(v); return isFinite(n) ? n : 0; };
 
-const NICHOS = [["beleza", "Beleza"], ["fitness", "Lifestyle & Fitness"], ["tech", "Tech & Educação"], ["moda", "Moda & Acessórios"], ["food", "Food"], ["tiktokshop", "TikTok Shop & TikTok One"]];
-const nomeNicho = (c) => (NICHOS.find((n) => n[0] === c) || [c, c || "sem nicho"])[1];
+const NICHOS = [["cabelo", "Cabelo"], ["pele", "Pele, Corpo & Autocuidado"], ["saude", "Saúde, Fitness & Suplementos"], ["apps", "Apps, Educação & Finanças"], ["food", "Food & Bebidas"], ["moda", "Moda & Acessórios"]];
+/* nichos antigos (antes da reorganização) caem no nicho novo mais parecido */
+const NICHO_ANTIGO = { beleza: "pele", fitness: "saude", tech: "apps", tiktokshop: "saude" };
+const nichoAtual = (c) => NICHO_ANTIGO[c] || c;
+const nomeNicho = (c) => (NICHOS.find((n) => n[0] === nichoAtual(c)) || [c, c || "sem nicho"])[1];
 const SITUACOES = [["lead", "Lead"], ["conversando", "Conversando"], ["cliente", "Cliente"], ["parada", "Parada"]];
 const FUNIL = ["Briefing", "Roteiro", "Aprovação Roteiro", "Gravação", "Edição", "Aprovado", "Entregue"];
 const TIPOS_CAL = [["gravar", "Gravar"], ["editar", "Editar"], ["postar", "Postar"]];
@@ -319,7 +322,7 @@ async function renderPortfolio(el) {
     consulta("videos", (q) => q.select("*").order("ordem", { ascending: true })),
     consulta("visitas", (q) => q.select("data, origem, pagina").gte("data", desde.toISOString()).limit(20000))
   ]);
-  videos = lista || [];
+  videos = (lista || []).map((v) => Object.assign(v, { nicho: nichoAtual(v.nicho) }));
   const vis = visitas || [];
   await buscarLeads();
   zerarLeadsNovos();
@@ -367,7 +370,7 @@ async function renderPortfolio(el) {
     '<td><span class="alca" title="Arraste para mudar a ordem">' + ICONES.alca + "</span></td>" +
     "<td>" + (capaDoVideo(v) ? '<img class="mini-capa" src="' + esc(capaDoVideo(v)) + '" alt="" loading="lazy" onerror="if(this.src.indexOf(\'oar2\')>0){this.src=this.src.replace(\'oar2\',\'hqdefault\')}">' : '<span class="mini-capa"></span>') + "</td>" +
     '<td><div class="texto-curto" title="' + esc(v.titulo) + '">' + esc(v.titulo) + tagExemplo(v) + "</div>" + (v.legenda ? '<small style="color:var(--tinta-suave)">' + esc(v.legenda) + "</small>" : "") + "</td>" +
-    "<td>" + esc(v.marca) + "</td><td>" + esc(nomeNicho(v.nicho)) + "</td><td>" + esc(v.destaque) + "</td>" +
+    "<td>" + esc(v.marca) + "</td><td>" + esc(nomeNicho(v.nicho)) + (v.tiktok_shop ? ' <span class="pilula p-tiktok">TikTok Shop</span>' : "") + "</td><td>" + esc(v.destaque) + "</td>" +
     '<td><div class="acoes-linha">' +
       '<button class="btn-icone" data-acao="subir" title="Subir uma posição"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>' +
       '<button class="btn-icone" data-acao="descer" title="Descer uma posição"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>' +
@@ -461,7 +464,7 @@ function formVideo(v) {
   const menor = videos.length ? videos.reduce((m, x) => Math.min(m, num(x.ordem)), Infinity) : 10;
   formulario({
     titulo: v ? "Editar vídeo" : "Novo vídeo",
-    valores: v || { visivel: true, ordem: menor - 10, formato: "vídeo UGC 9:16", nicho: filtroNichoVideos !== "todos" ? filtroNichoVideos : "beleza" },
+    valores: v || { visivel: true, ordem: menor - 10, formato: "vídeo UGC 9:16", nicho: filtroNichoVideos !== "todos" ? filtroNichoVideos : "cabelo", tiktok_shop: false },
     campos: [
       { n: "titulo", r: "Título", req: true, inteiro: true },
       { n: "link", r: "Link do vídeo", t: "url", inteiro: true, dica: "https://youtube.com/shorts/..." },
@@ -472,9 +475,10 @@ function formVideo(v) {
       { n: "legenda", r: "Legenda (aparece embaixo do título)", inteiro: true },
       { n: "capa", r: "Capa", inteiro: true, dica: "deixe vazio para usar a capa oficial do YouTube" },
       { n: "ordem", r: "Ordem (menor aparece antes)", t: "number" },
+      { n: "tiktok_shop", r: "Vídeo do TikTok Shop (mostra o selo no card)", t: "check" },
       { n: "visivel", r: "Mostrar no site", t: "check" }
     ],
-    aoSalvar: async (d) => { const ok = await gravar("videos", d, v && v.id); if (ok) { toast(v ? "Vídeo atualizado" : "Vídeo adicionado. Já está no site."); recarregar(); } return ok; },
+    aoSalvar: async (d) => { if (videos.length && !videos.some((x) => Object.prototype.hasOwnProperty.call(x, "tiktok_shop"))) { delete d.tiktok_shop; avisar("videos", { code: "42703", message: "column tiktok_shop" }); } const ok = await gravar("videos", d, v && v.id); if (ok) { toast(v ? "Vídeo atualizado" : "Vídeo adicionado. Já está no site."); recarregar(); } return ok; },
     aoApagar: v ? async () => { const ok = await apagar("videos", v.id); if (ok) { toast("Vídeo apagado"); recarregar(); } return ok; } : null
   });
 }

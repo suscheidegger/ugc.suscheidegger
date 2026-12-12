@@ -383,3 +383,22 @@ create policy "dona troca roteiros" on storage.objects for update to authenticat
 create policy "dona apaga roteiros" on storage.objects for delete to authenticated
   using (bucket_id = 'roteiros' and public.e_a_dona());
 -- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
+
+-- ---------------------------------------------------------------------
+-- 20. NICHOS NOVOS E SELO TIKTOK SHOP
+-- Cabelo / Pele, Corpo & Autocuidado / Saúde, Fitness & Suplementos /
+-- Apps, Educação & Finanças / Food & Bebidas / Moda & Acessórios
+-- ---------------------------------------------------------------------
+alter table public.videos add column if not exists tiktok_shop boolean default false;
+update public.videos set tiktok_shop = true where nicho = 'tiktokshop';
+update public.videos set nicho = 'cabelo' where id in (2,9,10,13,14,24,25,26,27,28,49,57,58,59,63);
+update public.videos set nicho = 'pele'   where id in (6,7,8,11,12,23,29,30,31,32,33,40,41,44,60,62,64);
+update public.videos set nicho = 'saude'  where id in (3,15,22,37,38,39,42,43,45,46,47,48,55,56,65);
+update public.videos set nicho = 'apps'   where id in (4,5,16,17,18,19,20,21,34,35,68);
+update public.videos set nicho = 'food'   where id in (53,54,61,66,67);
+update public.videos set nicho = 'moda'   where id in (36,50,51,52);
+-- vídeos escondidos que sobraram com nicho antigo
+update public.videos set nicho = 'pele'  where nicho = 'beleza';
+update public.videos set nicho = 'saude' where nicho in ('fitness', 'tiktokshop');
+update public.videos set nicho = 'apps'  where nicho = 'tech';
+-- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
