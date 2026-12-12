@@ -571,6 +571,11 @@ async function renderMarcas(el, lista) {
     const base = daLista();
     const lista2 = base.filter((m) => passaFiltro(m) &&
       (!t || [m.nome, m.instagram, m.email].some((x) => String(x || "").toLowerCase().includes(t))));
+    /* Marcas trabalhadas: sempre em ordem alfabética */
+    if (listaMarcas === "trabalhadas") {
+      const nomeOrd = (m) => semAcento(m.nome).replace(/^[^a-z0-9]+/, "");
+      lista2.sort((a, b) => nomeOrd(a).localeCompare(nomeOrd(b), "pt-BR", { numeric: true }));
+    }
     /* favoritas fixadas no topo (só em Marcas para abordagem) */
     const comFavorita = listaMarcas === "abordagem" && temFavorita();
     if (comFavorita) lista2.sort((a, b) => (b.favorita ? 1 : 0) - (a.favorita ? 1 : 0));
