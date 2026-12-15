@@ -1138,7 +1138,7 @@ async function renderCampanhas(el) {
             (c.roteiro_arquivo ? ' <button class="btn-icone clipe" data-fora data-roteiro title="Abrir o roteiro: ' + esc(c.roteiro_nome || "arquivo") + '">' + ICONE_CLIPE + "</button>" : "") +
             "</td><td>" + esc(c.cliente) + "</td>" +
           '<td><span class="pilula ' + (c.tipo === "Publicidade" ? "p-publicidade" : "p-conteudo") + '">' + esc(c.tipo) + "</span></td>" +
-          '<td><span class="pilula ' + (c.status === "Entregue" ? "p-entregue" : "p-status") + '">' + esc(c.status) + "</span></td>" +
+          '<td><span class="pilula ' + (c.status === "Entregue" ? "p-entregue" : c.status === "Aprovado" ? "p-aprovado" : "p-status") + '">' + esc(c.status) + "</span></td>" +
           "<td>" + num(c.qtd) + "</td><td>" + brl.format(num(c.valor)) + "</td>" +
           '<td style="white-space:nowrap">' + dataCurta(c.prazo) + alertaPrazo(c) + "</td>" +
           "<td>" + botaoRastreio(c.rastreio) + "</td>" +
