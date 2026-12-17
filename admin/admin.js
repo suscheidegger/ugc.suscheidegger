@@ -1065,6 +1065,10 @@ function formEvento(ev, dataInicial) {
    ===================================================================== */
 let campanhas = [];
 const estadoCamp = { filtro: "todas", busca: "", col: "prazo", dir: 1 };
+/* abas das campanhas: Todas = ainda falta gravar; Ativas = já gravada e ainda não paga; Finalizadas = paga */
+const AINDA_GRAVAR = ["Briefing", "Roteiro", "Aprovação Roteiro", "Gravação"];
+const grupoCamp = (c) => (!c.status || AINDA_GRAVAR.includes(c.status)) ? "todas" : c.pagamento === "pago" ? "finalizadas" : "ativas";
+const ABAS_CAMP = [["todas", "Todas", "Campanhas que você ainda precisa gravar"], ["ativas", "Ativas", "Já gravadas e ainda não pagas"], ["finalizadas", "Finalizadas", "Já pagas"]];
 const COLUNAS_CAMP = [["favorita", ""], ["campanha", "Campanha"], ["cliente", "Cliente"], ["tipo", "Tipo"], ["status", "Status"], ["qtd", "Qtd"], ["valor", "Valor"], ["prazo", "Prazo"], ["rastreio", "Rastreio"], ["pagamento", "Pagamento"]];
 
 /* código de rastreio: o botão abre o site dos Correios já pesquisando o código */
@@ -1115,7 +1119,7 @@ async function renderCampanhas(el) {
       "<div><small>A receber</small><strong>" + brl.format(receber) + "</strong><span>" + brl.format(recebido) + " já recebido</span></div>" +
     "</div>" +
     '<div class="barra-acoes">' +
-      '<div class="segmentos" id="campFiltro">' + [["todas", "Todas"], ["ativas", "Ativas"], ["finalizadas", "Finalizadas"]].map((f) => '<button data-f="' + f[0] + '" class="' + (estadoCamp.filtro === f[0] ? "ativo" : "") + '">' + f[1] + "</button>").join("") + "</div>" +
+      '<div class="segmentos" id="campFiltro">' + ABAS_CAMP.map((f) => '<button data-f="' + f[0] + '" title="' + f[2] + '" class="' + (estadoCamp.filtro === f[0] ? "ativo" : "") + '">' + f[1] + " (" + campanhas.filter((c) => grupoCamp(c) === f[0]).length + ")</button>").join("") + "</div>" +
       '<input class="campo-busca" id="buscaCamp" type="search" placeholder="Buscar campanha ou cliente" value="' + esc(estadoCamp.busca) + '">' +
       '<span class="espaco"></span>' +
       '<button class="btn" id="btnCsvCamp">' + ICONES.baixar + "Baixar CSV</button>" +
@@ -1127,11 +1131,11 @@ async function renderCampanhas(el) {
     $("#thCamp").innerHTML = COLUNAS_CAMP.map(([col, rot]) => '<th class="ordenavel' + (estadoCamp.col === col ? " ordenado" : "") + '" data-col="' + col + '">' + (col === "favorita" ? ICONES.estrela.replace("<svg", '<svg style="width:14px;height:14px"') : rot) +
       '<span class="seta">' + (estadoCamp.col === col ? (estadoCamp.dir > 0 ? "▲" : "▼") : "⇅") + "</span></th>").join("");
     const t = estadoCamp.busca.toLowerCase();
-    const lista = campanhas.filter((c) => (estadoCamp.filtro === "todas" || (estadoCamp.filtro === "ativas" ? c.ativa : !c.ativa)) &&
+    const lista = campanhas.filter((c) => grupoCamp(c) === estadoCamp.filtro &&
       (!t || [c.campanha, c.cliente].some((x) => String(x || "").toLowerCase().includes(t))))
       .sort((a, b) => comparar(a, b, estadoCamp.col) * estadoCamp.dir);
     $("#tbCamp").innerHTML = lista.length === 0
-      ? '<tr><td colspan="10" class="vazio">' + (campanhas.length ? "Nenhuma campanha com esse filtro." : "Nenhuma campanha ainda. Clique em \"Adicionar campanha\".") + "</td></tr>"
+      ? '<tr><td colspan="10" class="vazio">' + (campanhas.length ? (estadoCamp.busca ? "Nenhuma campanha com essa busca." : { todas: "Nada para gravar agora. 🎉", ativas: "Nenhuma campanha gravada esperando pagamento.", finalizadas: "Nenhuma campanha paga ainda." }[estadoCamp.filtro]) : "Nenhuma campanha ainda. Clique em \"Adicionar campanha\".") + "</td></tr>"
       : lista.map((c) => '<tr class="clicavel' + (c.favorita ? " favorita" : "") + '" data-id="' + c.id + '">' +
           '<td><button class="estrela' + (c.favorita ? " ligada" : "") + '" data-estrela title="Destacar">' + ICONES.estrela + "</button></td>" +
           '<td><b style="font-weight:500">' + esc(c.campanha) + "</b>" + tagExemplo(c) +
