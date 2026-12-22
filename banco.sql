@@ -402,3 +402,23 @@ update public.videos set nicho = 'pele'  where nicho = 'beleza';
 update public.videos set nicho = 'saude' where nicho in ('fitness', 'tiktokshop');
 update public.videos set nicho = 'apps'  where nicho = 'tech';
 -- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
+
+-- ---------------------------------------------------------------------
+-- 21. UGC CANVAS
+-- Marcas e aplicativos em que você se inscreveu. Só você lê e escreve.
+-- video: "precisa" (falta gravar), "gravado" ou "nao" (não precisa)
+-- ---------------------------------------------------------------------
+create table if not exists public.ugc_canvas (
+  id         bigint generated always as identity primary key,
+  marca      text not null,
+  onde       text,
+  video      text default 'precisa',
+  criado_em  timestamptz default now()
+);
+alter table public.ugc_canvas enable row level security;
+drop policy if exists "dona faz tudo" on public.ugc_canvas;
+create policy "dona faz tudo" on public.ugc_canvas
+  for all to authenticated using (public.e_a_dona()) with check (public.e_a_dona());
+revoke all on public.ugc_canvas from anon;
+grant select, insert, update, delete on public.ugc_canvas to authenticated;
+-- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.

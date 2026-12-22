@@ -21,7 +21,7 @@ const nomeNicho = (c) => (NICHOS.find((n) => n[0] === nichoAtual(c)) || [c, c ||
 const SITUACOES = [["lead", "Lead"], ["conversando", "Conversando"], ["cliente", "Cliente"], ["parada", "Parada"]];
 const FUNIL = ["Briefing", "Roteiro", "Aprovação Roteiro", "Gravação", "Edição", "Aprovado", "Entregue"];
 const TIPOS_CAL = [["gravar", "Gravar"], ["editar", "Editar"], ["postar", "Postar"]];
-const TITULOS = { portfolio: "Portfólio", marcas: "Marcas trabalhadas", abordagem: "Marcas para abordagem", prospeccao: "Prospecção", calendario: "Calendário", campanhas: "Campanhas", checklist: "Checklist do portfólio", transcricoes: "Transcrições" };
+const TITULOS = { portfolio: "Portfólio", marcas: "Marcas trabalhadas", abordagem: "Marcas para abordagem", prospeccao: "Prospecção", calendario: "Calendário", campanhas: "Campanhas", canvas: "UGC Canvas", checklist: "Checklist do portfólio", transcricoes: "Transcrições" };
 
 const ICONES = {
   mais: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -184,7 +184,7 @@ const tagExemplo = (item) => item && item.exemplo ? '<span class="etiqueta-exemp
 /* =====================================================================
    NAVEGAÇÃO
    ===================================================================== */
-const ABAS = { portfolio: renderPortfolio, marcas: (el) => renderMarcas(el, "trabalhadas"), abordagem: (el) => renderMarcas(el, "abordagem"), prospeccao: renderProspeccao, calendario: renderCalendario, campanhas: renderCampanhas, transcricoes: renderTranscricoes, checklist: renderChecklist };
+const ABAS = { portfolio: renderPortfolio, marcas: (el) => renderMarcas(el, "trabalhadas"), abordagem: (el) => renderMarcas(el, "abordagem"), prospeccao: renderProspeccao, calendario: renderCalendario, campanhas: renderCampanhas, canvas: renderCanvas, transcricoes: renderTranscricoes, checklist: renderChecklist };
 let abaAtual = "portfolio";
 async function abrirAba(nome) {
   if (!ABAS[nome]) nome = "portfolio";
@@ -1505,6 +1505,65 @@ function desenharEditor() {
   if (t.id) $("#btnApagarTransc").addEventListener("click", async () => {
     if (!confirm("Apagar esta transcrição? Isso não tem volta.")) return;
     if (await apagar("transcricoes", t.id)) { transcAtual = null; toast("Transcrição apagada"); recarregar(); }
+  });
+}
+
+/* =====================================================================
+   7. UGC CANVAS (marcas e aplicativos em que a Su se inscreveu)
+   ===================================================================== */
+let inscricoes = [];
+const estadoCanvas = { busca: "" };
+/* a ordem daqui é a ordem da lista: o que falta gravar fica no topo */
+const VIDEO_CANVAS = [["precisa", "Precisa gravar", "p-aprovado"], ["gravado", "Já gravei", "p-pago"], ["nao", "Não precisa", "p-status"]];
+const ondeCanvas = (o) => {
+  const s = String(o || "").trim();
+  if (!/^https?:\/\//i.test(s)) return esc(s);
+  return '<a href="' + esc(s) + '" target="_blank" rel="noopener" data-fora title="' + esc(s) + '">' + esc(s.replace(/^https?:\/\/(www\.)?/i, "").split(/[/?#]/)[0]) + "</a>";
+};
+async function renderCanvas(el) {
+  el.innerHTML = '<p class="vazio">Carregando...</p>';
+  const lidas = await consulta("ugc_canvas", (q) => q.select("*").order("criado_em", { ascending: false }));
+  if (lidas === null) { el.innerHTML = '<p class="vazio">Não consegui abrir esta lista. Veja o aviso no topo.</p>'; return; }
+  inscricoes = lidas;
+  el.innerHTML =
+    '<div class="barra-acoes">' +
+      '<input class="campo-busca" id="buscaCanvas" type="search" placeholder="Buscar por marca ou lugar" value="' + esc(estadoCanvas.busca) + '">' +
+      '<span class="espaco"></span>' +
+      '<button class="btn btn-principal" id="btnNovaCanvas">' + ICONES.mais + "Adicionar marca</button>" +
+    "</div>" +
+    '<div class="tabela-caixa"><table><thead><tr><th>Marca</th><th>Por onde me inscrevi</th><th>Vídeo</th></tr></thead><tbody id="tbCanvas"></tbody></table></div>';
+  const posicao = (i) => { const p = VIDEO_CANVAS.findIndex((v) => v[0] === i.video); return p < 0 ? VIDEO_CANVAS.length : p; };
+  const desenhar = () => {
+    const t = semAcento(estadoCanvas.busca);
+    const lista = inscricoes.filter((i) => !t || [i.marca, i.onde].some((x) => semAcento(x).includes(t))).sort((a, b) => posicao(a) - posicao(b));
+    $("#tituloAba").textContent = TITULOS.canvas + " · " + lista.length;
+    $("#tbCanvas").innerHTML = lista.length === 0
+      ? '<tr><td colspan="3" class="vazio">' + (inscricoes.length ? "Nenhuma marca com essa busca." : 'Nenhuma inscrição ainda. Clique em "Adicionar marca".') + "</td></tr>"
+      : lista.map((i) => {
+          const v = VIDEO_CANVAS.find((x) => x[0] === i.video);
+          return '<tr class="clicavel" data-id="' + i.id + '"><td><b style="font-weight:500">' + esc(i.marca) + "</b></td><td>" + ondeCanvas(i.onde) + "</td><td>" + (v ? '<span class="pilula ' + v[2] + '">' + v[1] + "</span>" : "") + "</td></tr>";
+        }).join("");
+  };
+  desenhar();
+  $("#buscaCanvas").addEventListener("input", (e) => { estadoCanvas.busca = e.target.value; desenhar(); });
+  $("#btnNovaCanvas").addEventListener("click", () => formCanvas(null));
+  $("#tbCanvas").addEventListener("click", (e) => {
+    if (e.target.closest("[data-fora]")) return;
+    const tr = e.target.closest("tr[data-id]"); if (!tr) return;
+    formCanvas(inscricoes.find((i) => String(i.id) === tr.dataset.id));
+  });
+}
+function formCanvas(i) {
+  formulario({
+    titulo: i ? "Editar inscrição" : "Nova inscrição",
+    valores: i || { video: "precisa" },
+    campos: [
+      { n: "marca", r: "Marca ou aplicativo", req: true, inteiro: true },
+      { n: "onde", r: "Por onde me inscrevi", inteiro: true, dica: "site da marca, Instagram, e-mail ou cole o link" },
+      { n: "video", r: "Precisa gravar vídeo?", t: "select", inteiro: true, op: VIDEO_CANVAS }
+    ],
+    aoSalvar: async (d) => { const ok = await gravar("ugc_canvas", d, i && i.id); if (ok) { toast(i ? "Inscrição atualizada" : "Inscrição adicionada"); recarregar(); } return ok; },
+    aoApagar: i ? async () => { const ok = await apagar("ugc_canvas", i.id); if (ok) { toast("Inscrição apagada"); recarregar(); } return ok; } : null
   });
 }
 
