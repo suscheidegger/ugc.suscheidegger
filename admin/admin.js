@@ -1512,9 +1512,14 @@ function desenharEditor() {
    7. UGC CANVAS (marcas e aplicativos em que a Su se inscreveu)
    ===================================================================== */
 let inscricoes = [];
-const estadoCanvas = { busca: "" };
+const estadoCanvas = { busca: "", filtro: "todas" };
 /* a ordem daqui é a ordem da lista: o que falta gravar fica no topo */
 const VIDEO_CANVAS = [["precisa", "Precisa gravar", "p-aprovado"], ["gravado", "Já gravei", "p-pago"], ["nao", "Não precisa", "p-status"]];
+/* resposta da marca: cada situação é também uma aba no topo; sem resposta marcada conta como aguardando */
+const RESPOSTA_CANVAS = [["aguardando", "Aguardando resposta", "p-aprovado"], ["aceita", "Fui aceita", "p-pago"], ["recusada", "Não fui aceita", "p-status"]];
+const respostaCanvas = (i) => RESPOSTA_CANVAS.find((x) => x[0] === i.resposta) || RESPOSTA_CANVAS[0];
+/* o campo só existe depois de rodar o pedacinho de SQL da resposta */
+const temResposta = () => !inscricoes.length || inscricoes.some((i) => Object.prototype.hasOwnProperty.call(i, "resposta"));
 const ondeCanvas = (o) => {
   const s = String(o || "").trim();
   if (!/^https?:\/\//i.test(s)) return esc(s);
@@ -1527,24 +1532,31 @@ async function renderCanvas(el) {
   inscricoes = lidas;
   el.innerHTML =
     '<div class="barra-acoes">' +
+      '<div class="segmentos" id="canvasFiltro">' + [["todas", "Todas"], ...RESPOSTA_CANVAS].map((f) => '<button data-f="' + f[0] + '" class="' + (estadoCanvas.filtro === f[0] ? "ativo" : "") + '">' + f[1] + " (" + inscricoes.filter((i) => f[0] === "todas" || respostaCanvas(i)[0] === f[0]).length + ")</button>").join("") + "</div>" +
       '<input class="campo-busca" id="buscaCanvas" type="search" placeholder="Buscar por marca ou lugar" value="' + esc(estadoCanvas.busca) + '">' +
       '<span class="espaco"></span>' +
       '<button class="btn btn-principal" id="btnNovaCanvas">' + ICONES.mais + "Adicionar marca</button>" +
     "</div>" +
-    '<div class="tabela-caixa"><table><thead><tr><th>Marca</th><th>Por onde me inscrevi</th><th>Vídeo</th></tr></thead><tbody id="tbCanvas"></tbody></table></div>';
+    '<div class="tabela-caixa"><table><thead><tr><th>Marca</th><th>Por onde me inscrevi</th><th>Resposta</th><th>Vídeo</th></tr></thead><tbody id="tbCanvas"></tbody></table></div>';
   const posicao = (i) => { const p = VIDEO_CANVAS.findIndex((v) => v[0] === i.video); return p < 0 ? VIDEO_CANVAS.length : p; };
   const desenhar = () => {
     const t = semAcento(estadoCanvas.busca);
-    const lista = inscricoes.filter((i) => !t || [i.marca, i.onde].some((x) => semAcento(x).includes(t))).sort((a, b) => posicao(a) - posicao(b));
+    const lista = inscricoes.filter((i) => (estadoCanvas.filtro === "todas" || respostaCanvas(i)[0] === estadoCanvas.filtro) && (!t || [i.marca, i.onde].some((x) => semAcento(x).includes(t)))).sort((a, b) => posicao(a) - posicao(b));
     $("#tituloAba").textContent = TITULOS.canvas + " · " + lista.length;
     $("#tbCanvas").innerHTML = lista.length === 0
-      ? '<tr><td colspan="3" class="vazio">' + (inscricoes.length ? "Nenhuma marca com essa busca." : 'Nenhuma inscrição ainda. Clique em "Adicionar marca".') + "</td></tr>"
+      ? '<tr><td colspan="4" class="vazio">' + (inscricoes.length ? (t ? "Nenhuma marca com essa busca." : "Nenhuma marca nesta aba.") : 'Nenhuma inscrição ainda. Clique em "Adicionar marca".') + "</td></tr>"
       : lista.map((i) => {
-          const v = VIDEO_CANVAS.find((x) => x[0] === i.video);
-          return '<tr class="clicavel" data-id="' + i.id + '"><td><b style="font-weight:500">' + esc(i.marca) + "</b></td><td>" + ondeCanvas(i.onde) + "</td><td>" + (v ? '<span class="pilula ' + v[2] + '">' + v[1] + "</span>" : "") + "</td></tr>";
+          const v = VIDEO_CANVAS.find((x) => x[0] === i.video), resp = respostaCanvas(i);
+          return '<tr class="clicavel" data-id="' + i.id + '"><td><b style="font-weight:500">' + esc(i.marca) + "</b></td><td>" + ondeCanvas(i.onde) + '</td><td><span class="pilula ' + resp[2] + '">' + resp[1] + "</span></td><td>" + (v ? '<span class="pilula ' + v[2] + '">' + v[1] + "</span>" : "") + "</td></tr>";
         }).join("");
   };
   desenhar();
+  $("#canvasFiltro").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    estadoCanvas.filtro = b.dataset.f;
+    document.querySelectorAll("#canvasFiltro button").forEach((x) => x.classList.toggle("ativo", x === b));
+    desenhar();
+  });
   $("#buscaCanvas").addEventListener("input", (e) => { estadoCanvas.busca = e.target.value; desenhar(); });
   $("#btnNovaCanvas").addEventListener("click", () => formCanvas(null));
   $("#tbCanvas").addEventListener("click", (e) => {
@@ -1556,10 +1568,11 @@ async function renderCanvas(el) {
 function formCanvas(i) {
   formulario({
     titulo: i ? "Editar inscrição" : "Nova inscrição",
-    valores: i || { video: "precisa" },
+    valores: i ? { ...i, resposta: respostaCanvas(i)[0] } : { video: "precisa", resposta: estadoCanvas.filtro === "todas" ? "aguardando" : estadoCanvas.filtro },
     campos: [
       { n: "marca", r: "Marca ou aplicativo", req: true, inteiro: true },
       { n: "onde", r: "Por onde me inscrevi", inteiro: true, dica: "site da marca, Instagram, e-mail ou cole o link" },
+      ...(temResposta() ? [{ n: "resposta", r: "Resposta", t: "select", inteiro: true, op: RESPOSTA_CANVAS }] : []),
       { n: "video", r: "Precisa gravar vídeo?", t: "select", inteiro: true, op: VIDEO_CANVAS }
     ],
     aoSalvar: async (d) => { const ok = await gravar("ugc_canvas", d, i && i.id); if (ok) { toast(i ? "Inscrição atualizada" : "Inscrição adicionada"); recarregar(); } return ok; },

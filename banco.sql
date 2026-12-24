@@ -422,3 +422,10 @@ create policy "dona faz tudo" on public.ugc_canvas
 revoke all on public.ugc_canvas from anon;
 grant select, insert, update, delete on public.ugc_canvas to authenticated;
 -- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
+
+-- ---------------------------------------------------------------------
+-- 22. RESPOSTA DA MARCA NO UGC CANVAS
+-- resposta: "aguardando", "aceita" ou "recusada" (não fui aceita)
+-- ---------------------------------------------------------------------
+alter table public.ugc_canvas add column if not exists resposta text default 'aguardando';
+-- Pronto. Se aparecer "Success. No rows returned", deu tudo certo.
