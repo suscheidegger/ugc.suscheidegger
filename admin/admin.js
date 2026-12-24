@@ -1516,7 +1516,7 @@ const estadoCanvas = { busca: "", filtro: "todas" };
 /* a ordem daqui é a ordem da lista: o que falta gravar fica no topo */
 const VIDEO_CANVAS = [["precisa", "Precisa gravar", "p-aprovado"], ["gravado", "Já gravei", "p-pago"], ["nao", "Não precisa", "p-status"]];
 /* resposta da marca: cada situação é também uma aba no topo; sem resposta marcada conta como aguardando */
-const RESPOSTA_CANVAS = [["aguardando", "Aguardando resposta", "p-aprovado"], ["aceita", "Fui aceita", "p-pago"], ["recusada", "Não fui aceita", "p-status"]];
+const RESPOSTA_CANVAS = [["aguardando", "Aguardando resposta", "p-aprovado"], ["aceita", "Fui aceita", "p-pago"], ["recusada", "Não fui aceita", "p-recusada"]];
 const respostaCanvas = (i) => RESPOSTA_CANVAS.find((x) => x[0] === i.resposta) || RESPOSTA_CANVAS[0];
 /* o campo só existe depois de rodar o pedacinho de SQL da resposta */
 const temResposta = () => !inscricoes.length || inscricoes.some((i) => Object.prototype.hasOwnProperty.call(i, "resposta"));
